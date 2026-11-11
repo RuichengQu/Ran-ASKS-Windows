@@ -40,16 +40,24 @@ endorsement by the Ran-ASKS maintainer.
 
 | Field | Value |
 | --- | --- |
-| Version | **0.22.0** |
-| Commit | `17adee8541b77bad83f70baab813530ada03f751` |
-| Upgraded on | 2026-11-03 |
-| Previous baseline | 0.17.0 |
+| Version | **0.25.2** |
+| Commit | `9eea1fa15621fa5a16eb90f17d8309d0ba7759f5` |
+| Upgraded on | 2026-11-11 |
+| Previous baseline | 0.22.0 |
 
 Earlier baselines: v0.6.0 (initial port, branch `backup-v0.6.0-port`),
-v0.8.0 (branch `backup-v0.8.0-port`), v0.10.0, v0.15.0, v0.16.0, v0.17.0.
-The `upstream` remote points at the Ran-ASKS public tree.
+v0.8.0 (branch `backup-v0.8.0-port`), v0.10.0, v0.15.0, v0.16.0, v0.17.0,
+v0.22.0. The `upstream` remote points at the Ran-ASKS public tree.
 
-**Every upstream commit on `upstream/main` at v0.22.0 is merged into this
+Since v0.25.2 upstream scopes its maintenance and release verification to
+macOS only; its earlier Windows/Linux work is described there as historical
+and carries no support commitment. Windows support therefore stays with this
+port. Upstream v0.25.0 added its own `.scripts/platform_compat.py`; this port
+keeps upstream's API in that file unchanged and appends its own helpers below
+it, so both sets of callers resolve. Upstream's `fsync_path` already behaves
+the way the port's did on Windows and replaces it.
+
+**Every upstream commit on `upstream/main` at v0.25.2 is merged into this
 port's `main`.** The port is kept in step with upstream release by release;
 it never forks the method. Merges use a real `git merge` so that hand-written
 Windows fixes in non-conflicting files are preserved — only conflicting files
@@ -62,15 +70,18 @@ Same Windows machine, same command
 
 | Tree | Tests | Failing |
 | --- | --- | --- |
-| Clean upstream v0.22.0 | 498 | 256 |
-| This port, v0.22.0 | 741 | 70 |
+| Clean upstream v0.25.2 | 1009 | 168 |
+| This port, v0.25.2 | 1009 | 72 |
 
-Of the tests both trees run, one passes upstream and fails here; it fails
-only in a checkout that has a local `.env` (another module loads it into the
-environment) and passes when run alone or in a clean clone. Most of the 70
-remaining failures are platform limits: creating symbolic links needs
-administrator rights or Developer Mode (36), plus POSIX-only `fork` and
-`fc-list`.
+(At the v0.22.0 baseline: upstream 498 tests / 256 failing, this port
+741 / 70.)
+
+Of the 1009 tests, one passes upstream and fails here; it fails only in a
+checkout that has a local `.env` (another module loads it into the
+environment) and passes when run alone or in a clean clone. 94 tests that
+fail on clean upstream pass here. The remaining failures are mostly platform
+limits: creating symbolic links needs administrator rights or Developer Mode,
+plus POSIX-only `fork` and `fc-list`.
 
 Portability fixes added for code introduced upstream in v0.18–v0.22
 (each is also a `port_codemod` rule, so later merges re-apply it):
@@ -158,7 +169,11 @@ conformance commands:
 ```
 
 No public contract, data format, or method is changed by this downstream.
-The frozen paper artifacts are byte-identical to upstream.
+The frozen paper artifacts are byte-identical to upstream, and every entry
+in `paper-artifacts/v0.2.1/CHECKSUMS.sha256` verifies. (Before 2026-11-11 two
+`frozen-source/run.py` files had been altered by the codemod in an earlier
+merge and failed their checksums; they were restored from upstream and the
+codemod now skips `paper-artifacts/`.)
 
 ### Reproducible results
 
