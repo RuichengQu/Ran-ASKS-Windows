@@ -2,10 +2,11 @@
 """Bounded exhibit composition, immutable image assets and single-source text."""
 from __future__ import annotations
 
+from platform_compat import fsync_path
+
 from copy import deepcopy
 import hashlib
 import os
-from platform_compat import fsync_path as _fsync_path  # Windows：目录不能 fsync、只读句柄不许 fsync
 from pathlib import Path
 import re
 import tempfile
@@ -40,7 +41,7 @@ def import_asset(core, store, path, source_label, usage):
                 stream.flush()
                 os.fsync(stream.fileno())
             os.replace(temporary, destination)
-            _fsync_path(folder)
+            fsync_path(folder)
         finally:
             Path(temporary).unlink(missing_ok=True)
     return {'id': 'asset-' + sha256[:16], 'path': destination.relative_to(core.REPO).as_posix(),

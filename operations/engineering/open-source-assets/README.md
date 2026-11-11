@@ -1,6 +1,16 @@
 # Ran-ASKS: Agent-Driven Scientific Knowledge System
 
-[English](README.md) | [简体中文](README.zh-CN.md) | **[Gallery · Selected works](https://ranshiju.github.io/Ran-ASKS/)**
+[English](README.md) | [简体中文](README.zh-CN.md)
+
+## [Gallery · See what ASKS can make](https://ranshiju.github.io/Ran-ASKS/)
+
+Explore science posters, academic talks, bilingual CVs and illustrated articles, with concise notes on the ASKS functions used.
+
+[![Selected ASKS works: a science-poster detail, an academic slide and a popular-science illustration](docs/assets/gallery-preview.png)](https://ranshiju.github.io/Ran-ASKS/)
+
+**[Browse all works →](https://ranshiju.github.io/Ran-ASKS/)**
+
+---
 
 **Contact:** [sjran@cnu.edu.cn](mailto:sjran@cnu.edu.cn)
 
@@ -10,8 +20,8 @@
 
 **Project updates:** [CHANGELOG.md](CHANGELOG.md)
 
-**Platform editions:** This repository is the macOS version developed by Shi-Ju
-Ran. A [Windows version](https://github.com/RuichengQu/Ran-ASKS-Windows) is
+**Platform editions:** This repository maintains and validates only the macOS
+edition developed by Shi-Ju Ran. A [Windows version](https://github.com/RuichengQu/Ran-ASKS-Windows) is
 developed and maintained by other collaborators. Consult each repository for its
 installation and support scope; this link does not certify cross-platform
 compatibility or grant Reference Distribution status.
@@ -45,6 +55,44 @@ path remains traceable.
 *A preserved source is compiled into complementary Wiki and graph surfaces.
 These surfaces guide later work while factual use returns to source-addressed
 evidence.*
+
+## What changes in v0.25.2
+
+The main repository's release and runtime CI now run only on macOS, matching
+its maintained edition. Windows and Linux are outside this repository's support
+and release gates. Repository-owned skills and persistent-work recovery remain
+available to capable Agent hosts; that portability does not imply support for
+another operating system. Existing shared reliability fixes are retained.
+
+Manuscript evaluation identifies the core scientific question, classifies each
+contribution and scores its importance from 1 to 10, with a separate assessment
+of evidence strength. It recommends what to emphasize and what needs support;
+the score is not an acceptance probability. Abstract and full-manuscript work
+present this scientific framing before substantive edits and respect an explicit
+request to confirm it. See the [evaluation guide](operations/research/manuscript-evaluation.md).
+
+[Citing-paper collections](operations/CITING_PAPERS.md) support bounded OpenAlex
+discovery, imports, deduplication and dated exports. The separate
+[paper-impact workflow](operations/PAPER_IMPACT.md) uses full-text quotations
+bound to Raw sources to assess third-party discussion. Citation metadata and
+author or journal preferences help prioritize reading; they do not establish
+scientific impact. Both workflows retain their state locally.
+
+Reusable skills and persistent-work templates ship inside the repository.
+Agents can follow the checked-in instructions and deterministic commands;
+automatic skill discovery depends on the host. Basic command discovery and
+research initialization/recovery work with Core dependencies, while numerical
+operations request the optional analysis dependencies when needed. Python
+environments, installed libraries and actual user work instances are excluded.
+WorkBuddy and zcode compatibility has not been certified.
+
+Shared file locking, path checks and Python subprocess encoding now have
+platform-specific implementations, with runtime regression coverage on macOS.
+Intake preserves actionable failure
+details, improves source-footnote guidance and flags PPTX content-coverage risks
+for review. Gallery adds an 11-slide Layer Edelstein Effect talk with PDF and
+editable PPTX downloads, bringing the approved collection to 15 works. See the
+[Changelog](CHANGELOG.md) for the release scope.
 
 ## Source-first ingestion and Knowledge Units (preview)
 
@@ -686,10 +734,22 @@ identities and requires archived source evidence for explicit identity repairs.
 
 Copy `.env.example` to `.env` only when a selected workflow needs a model or
 remote extraction backend. Ingestion
-orchestration is selected independently with `INGEST_BACKEND`; API ingestion can
-also assign separate generation and proposition models through
-`INGEST_GENERATION_*` and `INGEST_PROPOSITION_*`, while unset values reuse the
-main LLM settings. Optional comic generation uses `COMIC_IMAGE_*`, a registered
+orchestration is selected independently with `INGEST_BACKEND`. For API ingestion,
+choose two model roles and provide the corresponding API endpoint and key:
+
+| Role | Configuration | Purpose |
+| --- | --- | --- |
+| Ingestion LLM | `LLM_MODEL`, optionally overridden by `INGEST_GENERATION_*` | Normal content generation and extraction |
+| Recovery subagent LLM | `SEMANTIC_RECOVERY_MODEL` with its API base and key | Eligible validation failures within existing recovery budgets |
+
+The sample makes generation and proposition extraction inherit your ingestion
+model. Separate `INGEST_PROPOSITION_*` or `WIKI_RECOVERY_*` profiles are optional
+advanced overrides; citation-only Wiki repair otherwise follows the ingestion
+model. You can use the same or different providers for the two roles. Start with
+[the model-neutral example](examples/providers/openai-compatible.env.example);
+FlashX and EV are personal configuration examples, not required models.
+Embedding, visual models and PDF parsers remain separate workflow dependencies.
+Optional comic generation uses `COMIC_IMAGE_*`, a registered
 image model, and an explicit `--allow-remote` flag for every real call; see
 `operations/COMIC_GENERATION.md`. Then read
 `AGENTS.md`: it is the operating contract that classifies a request, protects

@@ -1,26 +1,253 @@
-#!/usr/bin/env python3
-"""platform_compat.py — 跨平台兼容层(macOS / Linux / Windows)。
+"""Shared OS primitives; callers retain authorization, transactions and semantic control.
 
-本项目原先假定 POSIX 运行环境。本模块收拢三类平台差异，供所有脚本复用：
+Windows port note (Ran-ASKS-Windows): upstream v0.25.0 added this module with
+the API in the first half of the file (``is_link`` ... ``run_python``).  The
+port had its own module of the same name before that; the second half keeps
+the port-only helpers that port code and tests still call.  Where both sides
+solved the same problem, upstream's mechanism is used and the port's name is
+kept as a thin alias:
 
-1. 文件锁：POSIX 用 fcntl.flock，Windows 用 msvcrt.locking。
-2. 子进程：统一用 sys.executable 而非 sys.executable，并强制 UTF-8 编解码。
-   中文 Windows 的 locale 编码是 cp936，subprocess(text=True, encoding="utf-8", errors="replace") 默认按 cp936
-   解码子进程输出，会把本项目的 UTF-8 中文输出解成乱码或直接抛
-   UnicodeDecodeError。因此这里显式指定 encoding 并给子进程设 PYTHONUTF8。
-3. 桌面集成：打开文件、外部工具查找(LibreOffice 等)的平台路径差异。
-
-被 graph_lib、ingest_*、dsh/* 等复用。
+* locking  -- upstream's ``fcntl`` (``LockFileEx`` on Windows, real ``fcntl``
+  on POSIX); the port's ``fcntl_shim`` / ``_FcntlShim`` / ``exclusive_lock``
+  are aliases/wrappers over it.
+* fsync    -- upstream's ``fsync_path`` has exactly the port's semantics
+  (Windows directories skipped, files synced through a read-write handle
+  because ``fsync`` on a read-only handle raises ``EBADF``); the port's
+  ``fsync_directory`` delegates to it.
 """
 from __future__ import annotations
 
+import errno
 import os
+from contextlib import contextmanager
+from pathlib import Path, PurePosixPath, PureWindowsPath
+import stat
 import subprocess
 import sys
-from contextlib import contextmanager
-from pathlib import Path
 
-IS_WINDOWS = os.name == "nt"
+IS_WINDOWS = sys.platform == "win32"
+
+
+def is_link(path):
+    path = Path(path)
+    if path.is_symlink() or bool(getattr(path, "is_junction", lambda: False)()):
+        return True
+    try:
+        return bool(getattr(path.lstat(), "st_file_attributes", 0) & 0x400)
+    except FileNotFoundError:
+        return False
+
+
+def reject_link_components(path):
+    path = Path(path).absolute()
+    for part in (path, *path.parents):
+        if is_link(part):
+            raise ValueError(f"Symbolic links/reparse paths are not permitted: {part}")
+    return path
+
+
+class _WindowsAPI:
+    """Loaded only on Windows; Win32 handles are never narrowed to 32-bit integers."""
+    def __init__(self):
+        import ctypes
+        from ctypes import wintypes as wt
+        self.ctypes = ctypes
+        self.kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+
+        class Overlapped(ctypes.Structure):
+            _fields_ = [("Internal", ctypes.c_size_t), ("InternalHigh", ctypes.c_size_t),
+                        ("Offset", wt.DWORD), ("OffsetHigh", wt.DWORD), ("hEvent", wt.HANDLE)]
+
+        class AttributeTag(ctypes.Structure):
+            _fields_ = [("FileAttributes", wt.DWORD), ("ReparseTag", wt.DWORD)]
+
+        self.Overlapped, self.AttributeTag = Overlapped, AttributeTag
+        definitions = {
+            "LockFileEx": ([wt.HANDLE, wt.DWORD, wt.DWORD, wt.DWORD, wt.DWORD, ctypes.POINTER(Overlapped)], wt.BOOL),
+            "UnlockFileEx": ([wt.HANDLE, wt.DWORD, wt.DWORD, wt.DWORD, ctypes.POINTER(Overlapped)], wt.BOOL),
+            "GetOverlappedResult": ([wt.HANDLE, ctypes.POINTER(Overlapped), ctypes.POINTER(wt.DWORD), wt.BOOL], wt.BOOL),
+            "CreateFileW": ([wt.LPCWSTR, wt.DWORD, wt.DWORD, ctypes.c_void_p, wt.DWORD, wt.DWORD, wt.HANDLE], wt.HANDLE),
+            "GetFileInformationByHandleEx": ([wt.HANDLE, ctypes.c_int, ctypes.c_void_p, wt.DWORD], wt.BOOL),
+            "GetFileType": ([wt.HANDLE], wt.DWORD),
+            "GetFinalPathNameByHandleW": ([wt.HANDLE, wt.LPWSTR, wt.DWORD, wt.DWORD], wt.DWORD),
+            "CloseHandle": ([wt.HANDLE], wt.BOOL),
+        }
+        for name, (args, result) in definitions.items():
+            fn = getattr(self.kernel, name); fn.argtypes = args; fn.restype = result
+
+    def lock(self, fd, *, exclusive, nonblocking, unlock=False):
+        import msvcrt
+        from ctypes import wintypes as wt
+        c, kernel = self.ctypes, self.kernel
+        handle = msvcrt.get_osfhandle(fd)
+        overlapped = self.Overlapped()
+        if unlock:
+            if not kernel.UnlockFileEx(handle, 0, 1, 0, c.byref(overlapped)):
+                raise c.WinError(c.get_last_error())
+            return
+        flags = (2 if exclusive else 0) | (1 if nonblocking else 0)
+        if kernel.LockFileEx(handle, flags, 0, 1, 0, c.byref(overlapped)):
+            return
+        error = c.get_last_error()
+        if error == 33 and nonblocking:  # ERROR_LOCK_VIOLATION, not access denied / bad descriptor.
+            raise BlockingIOError(errno.EAGAIN, "file lock is held")
+        if error == 997 and not nonblocking:  # Asynchronous handle supplied by a caller.
+            transferred = wt.DWORD()
+            if kernel.GetOverlappedResult(handle, c.byref(overlapped), c.byref(transferred), True):
+                return
+            error = c.get_last_error()
+        raise c.WinError(error)
+
+    def open_regular(self, path, flags):
+        import msvcrt
+        c, kernel = self.ctypes, self.kernel
+        allowed = os.O_CREAT | os.O_EXCL | os.O_RDWR | os.O_WRONLY | getattr(os, "O_BINARY", 0)
+        if flags & ~allowed:
+            raise ValueError("safe_open supports readonly/readwrite/create/exclusive, not truncation or append")
+        access = 0xC0000000 if flags & os.O_RDWR else 0x40000000 if flags & os.O_WRONLY else 0x80000000
+        disposition = 1 if flags & os.O_EXCL and flags & os.O_CREAT else 4 if flags & os.O_CREAT else 3
+        # Share read/write/delete; OPEN_REPARSE_POINT prevents following a final link.
+        handle = kernel.CreateFileW(str(path), access, 7, None, disposition, 0x00200000, None)
+        if handle == c.c_void_p(-1).value:
+            raise c.WinError(c.get_last_error())
+        owned = True
+        try:
+            info = self.AttributeTag()
+            if not kernel.GetFileInformationByHandleEx(handle, 9, c.byref(info), c.sizeof(info)):
+                raise c.WinError(c.get_last_error())
+            if info.FileAttributes & (0x400 | 0x10) or kernel.GetFileType(handle) != 1:
+                raise ValueError("safe_open requires a regular file, not a directory/reparse point/device")
+            size = kernel.GetFinalPathNameByHandleW(handle, None, 0, 0)
+            if not size:
+                raise c.WinError(c.get_last_error())
+            name = c.create_unicode_buffer(size + 1)
+            returned = kernel.GetFinalPathNameByHandleW(handle, name, size + 1, 0)
+            if not returned or returned > size:
+                raise OSError("could not resolve opened file path")
+            final = name.value
+            if final.startswith("\\\\?\\UNC\\"):
+                final = "\\\\" + final[8:]
+            elif final.startswith("\\\\?\\"):
+                final = final[4:]
+            reject_link_components(path)
+            if os.path.normcase(os.path.normpath(final)) != os.path.normcase(os.path.normpath(str(path))):
+                raise ValueError("opened handle resolves outside the requested path")
+            fd = msvcrt.open_osfhandle(handle, (flags & (os.O_RDWR | os.O_WRONLY)) | os.O_BINARY)
+            owned = False
+            return fd
+        finally:
+            if owned:
+                kernel.CloseHandle(handle)
+
+
+_windows = None
+
+
+def _windows_api():
+    global _windows
+    if _windows is None:
+        _windows = _WindowsAPI()
+    return _windows
+
+
+class _WindowsFcntl:
+    LOCK_SH, LOCK_EX, LOCK_NB, LOCK_UN = 1, 2, 4, 8
+
+    @staticmethod
+    def flock(target, operation):
+        fd = target if isinstance(target, int) else target.fileno()
+        base = operation & ~_WindowsFcntl.LOCK_NB
+        if base not in (1, 2, 8) or operation & ~15:
+            raise ValueError("unsupported lock operation")
+        _windows_api().lock(fd, exclusive=base == 2, nonblocking=bool(operation & 4), unlock=base == 8)
+
+
+if IS_WINDOWS:
+    fcntl = _WindowsFcntl()
+else:
+    import fcntl
+
+
+def safe_open(path, flags=os.O_RDONLY, mode=0o600):
+    """Open a regular file without following symlinks or Windows reparse points."""
+    path = Path(path).absolute()
+    if IS_WINDOWS:
+        raw = str(path)
+        if raw.startswith(("\\\\?\\", "\\\\.\\")) or any(":" in part for part in path.parts[1:]):
+            raise ValueError("Device namespaces and alternate data streams are not permitted")
+        reject_link_components(path)
+        return _windows_api().open_regular(path, flags)
+    fd = os.open(path, flags | os.O_NOFOLLOW | os.O_NONBLOCK, mode)
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise ValueError("Expected a regular file")
+        return fd
+    except BaseException:
+        os.close(fd)
+        raise
+
+
+def fsync_path(path):
+    """Sync file or POSIX directory. False explicitly means Windows directory sync unsupported."""
+    path = Path(path)
+    if IS_WINDOWS and path.is_dir():
+        return False
+    descriptor = os.open(path, os.O_RDWR if IS_WINDOWS else os.O_RDONLY)
+    try:
+        os.fsync(descriptor)
+    finally:
+        os.close(descriptor)
+    return True
+
+
+def relative_protocol_path(value):
+    raw = str(value or "").replace("\\", "/")
+    posix, windows = PurePosixPath(raw), PureWindowsPath(raw)
+    if (not raw or raw == "." or posix.is_absolute() or windows.drive or windows.root
+            or ".." in posix.parts or any(":" in part for part in posix.parts)):
+        raise ValueError(f"expected a repository-relative path: {value!r}")
+    return posix.as_posix()
+
+
+def python_env(env=None):
+    result = dict(os.environ if env is None else env)
+    result["PYTHONIOENCODING"] = "utf-8:strict"
+    result["PYTHONUTF8"] = "1"
+    return result
+
+
+def configure_stdio():
+    """Explicit CLI boundary only; importing this module never changes global streams."""
+    for stream in (sys.stdin, sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="strict")
+
+
+def run_python(args, **kwargs):
+    """Run a managed Python child with strict UTF-8 text results, preserving byte input."""
+    kwargs = dict(kwargs)
+    kwargs["env"] = python_env(kwargs.get("env"))
+    for name in ("text", "encoding", "errors", "universal_newlines"):
+        kwargs.pop(name, None)
+    if isinstance(kwargs.get("input"), str):
+        kwargs["input"] = kwargs["input"].encode("utf-8")
+    check = kwargs.pop("check", False)
+    # Windows subprocess readers run in threads: text-mode decode failures there
+    # need not reach the caller. Capture bytes and decode on the calling thread.
+    result = subprocess.run(args, **kwargs)
+    for name in ("stdout", "stderr"):
+        value = getattr(result, name)
+        if isinstance(value, bytes):
+            setattr(result, name, value.decode("utf-8").replace("\r\n", "\n").replace("\r", "\n"))
+    if check:
+        result.check_returncode()
+    return result
+
+
+# ==========================================================================
+# Windows port additions (Ran-ASKS-Windows). Not part of upstream's API.
+# ==========================================================================
+
 IS_MACOS = sys.platform == "darwin"
 
 # 本项目所有文本产物(Wiki、Raw、JSON、日志)一律 UTF-8，不随系统 locale 变化。
@@ -29,147 +256,33 @@ ENCODING = "utf-8"
 # 子进程一律用当前解释器，避免 Windows 上没有 python3 命令。
 PYTHON = sys.executable or "python"
 
+# os.O_NOFOLLOW 是 POSIX 专有的。Windows 上取 0（无此位），打开行为不变；
+# 防符号链接逃逸在 Windows 上由 safe_open / reject_link_components 负责。
+O_NOFOLLOW = getattr(os, "O_NOFOLLOW", 0)
 
-# --------------------------------------------------------------------------
-# 1. 文件锁
-# --------------------------------------------------------------------------
+# 端口原先的 msvcrt 版 fcntl 替身。上游 v0.25.0 起自带 `fcntl`
+# （Windows 上是 LockFileEx 实现，支持真正的共享锁），这里只保留旧名字。
+_FcntlShim = _WindowsFcntl
+fcntl_shim = fcntl
+
 
 @contextmanager
 def exclusive_lock(handle):
-    """对已打开的文件句柄加独占锁，退出时释放。
-
-    POSIX 用 fcntl.flock；Windows 用 msvcrt.locking(LK_LOCK)，它会阻塞重试
-    约 10 秒后抛 OSError，故在此循环等待以获得与 flock 一致的阻塞语义。
-    """
-    if IS_WINDOWS:
-        import msvcrt
-
-        handle.seek(0)
-        while True:
-            try:
-                msvcrt.locking(handle.fileno(), msvcrt.LK_LOCK, 1)
-                break
-            except OSError:
-                continue  # 10 秒超时后重试，等价于 flock 的无限阻塞
-        try:
-            yield
-        finally:
-            try:
-                handle.seek(0)
-                msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
-            except OSError:
-                pass
-    else:
-        import fcntl
-
-        fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
-        try:
-            yield
-        finally:
-            fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
-
-
-class _FcntlShim:
-    """Windows 上 `fcntl` 模块的替身 —— 只实现 `flock` 和它的四个常量。
-
-    为什么要有它（同步上游 v0.22.0 时加）：上游 v0.18–v0.22 新增的
-    presentation_state / review / science_exhibit / slide_library 在**文件顶部**
-    `import fcntl`，Windows 上没有这个模块，一导入就崩，整个模块连同依赖它的
-    测试都跑不起来。上面的 `exclusive_lock` 只收文件对象，而上游有的地方传的是
-    `os.open` 返回的**整数描述符**，所以这里按 `fcntl.flock` 原样的签名再给一个。
-    模块那边只改导入一行（`try: import fcntl / except ImportError: 用这个`），
-    上游代码其余一字不动；POSIX 上照旧是真的 fcntl。
-
-    语义对照：
-      LOCK_EX  -> msvcrt LK_LOCK，锁第 0 个字节；它约 10 秒超时，循环重试以得到
-                  flock 那种无限阻塞
-      LOCK_SH  -> **按独占处理**。msvcrt 没有共享锁；独占更严，互斥依然成立，
-                  只是并发读会排队
-      LOCK_NB  -> LK_NBLCK，拿不到锁抛 BlockingIOError（和 flock 一致）
-      LOCK_UN  -> LK_UNLCK
-    上游这几处锁的都是**专用锁文件**（.lock / .writer.lock / .collection.lock），
-    把文件位置挪到 0 不影响任何数据读写。
-    """
-    LOCK_SH, LOCK_EX, LOCK_NB, LOCK_UN = 1, 2, 4, 8
-
-    @staticmethod
-    def flock(target, operation):
-        import msvcrt
-        fd = target if isinstance(target, int) else target.fileno()
-        os.lseek(fd, 0, os.SEEK_SET)
-        if operation & _FcntlShim.LOCK_UN:
-            try:
-                msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
-            except OSError:
-                pass                      # 本来就没锁上 —— flock(LOCK_UN) 也不报错
-            return
-        if operation & _FcntlShim.LOCK_NB:
-            try:
-                msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
-            except OSError as exc:
-                raise BlockingIOError(exc.errno, "lock is held") from exc
-            return
-        while True:
-            try:
-                msvcrt.locking(fd, msvcrt.LK_LOCK, 1)
-                return
-            except OSError:
-                continue                  # 10 秒超时后重试，等价于 flock 的无限阻塞
-
-
-fcntl_shim = _FcntlShim()
-
-
-# --------------------------------------------------------------------------
-# 2. 子进程
-# --------------------------------------------------------------------------
-
-# os.O_NOFOLLOW 是 POSIX 专有的。Windows 上取 0（无此位），打开行为不变；
-# 防符号链接逃逸因此只能靠调用方显式的 is_symlink() 检查 —— 调用方本来就有。
-O_NOFOLLOW = getattr(os, "O_NOFOLLOW", 0)
+    """对已打开的文件句柄加独占锁，退出时释放。底层走上游的 ``fcntl.flock``。"""
+    fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+    try:
+        yield
+    finally:
+        fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
 
 
 def fsync_directory(path) -> None:
     """把目录项刷到盘上，保证 os.replace 之后的重命名可持久。
 
-    Windows 打不开目录来 fsync（os.open 会抛 PermissionError），只能跳过。
-    代价要说清楚：Windows 上「文件已原子替换」仍然成立，但「重命名已落盘」
-    在掉电时没有保证。这是平台能力差异，不是可以靠写法绕开的。
+    Windows 打不开目录来 fsync，只能跳过：「文件已原子替换」仍然成立，
+    但「重命名已落盘」在掉电时没有保证。实现委托给上游的 ``fsync_path``。
     """
-    if IS_WINDOWS:
-        return
-    descriptor = os.open(path, os.O_RDONLY)
-    try:
-        os.fsync(descriptor)
-    finally:
-        os.close(descriptor)
-
-
-def fsync_path(path) -> None:
-    """把一个**文件或目录**刷到盘上。上游常写的这四行的跨平台版：
-
-        descriptor = os.open(path, os.O_RDONLY)
-        try: os.fsync(descriptor)
-        finally: os.close(descriptor)
-
-    同步上游 v0.22.0 时加：presentation_state / review / science_exhibit 里
-    这样写了 7 处，目标有目录也有文件。Windows 上两种都会失败 ——
-    目录打不开（PermissionError），文件只读句柄不许 fsync（EBADF）。
-
-      POSIX    和上面四行**完全一样**
-      Windows  目录 -> 跳过（同 fsync_directory，平台能力所限）
-               文件 -> 用读写方式打开再 fsync，持久性照样保住
-    """
-    if IS_WINDOWS:
-        if os.path.isdir(path):
-            return
-        descriptor = os.open(path, os.O_RDWR)
-    else:
-        descriptor = os.open(path, os.O_RDONLY)
-    try:
-        os.fsync(descriptor)
-    finally:
-        os.close(descriptor)
+    fsync_path(path)
 
 
 def utf8_env(extra: dict | None = None) -> dict:
@@ -183,10 +296,9 @@ def utf8_env(extra: dict | None = None) -> dict:
 
 
 def run_text(cmd, **kwargs):
-    """subprocess.run 的跨平台文本包装：强制 UTF-8 编解码。
+    """subprocess.run 的跨平台文本包装：强制 UTF-8 编解码（errors=replace）。
 
-    默认 text=True, encoding="utf-8", errors="replace"、encoding=utf-8、errors=replace，并把 PYTHONUTF8 传给子进程。
-    调用方可以照常传 cwd/timeout/capture_output/check 等参数。
+    与上游 ``run_python`` 的区别：这里容错解码，适合调用非 Python 的外部工具。
     """
     kwargs.setdefault("text", True)
     kwargs.setdefault("encoding", ENCODING)
@@ -199,10 +311,6 @@ def python_cmd(script, *args) -> list[str]:
     """构造调用本项目脚本的命令行，使用当前解释器。"""
     return [PYTHON, str(script), *[str(a) for a in args]]
 
-
-# --------------------------------------------------------------------------
-# 3. 桌面集成与外部工具
-# --------------------------------------------------------------------------
 
 def open_in_desktop(path) -> None:
     """用系统默认程序打开文件，失败时静默(仅为便利功能)。"""
@@ -266,15 +374,8 @@ SYMLINK_SKIP_REASON = (
 )
 
 
-# --------------------------------------------------------------------------
-# 4. Word 文档取文本(替代 macOS 专用的 textutil)
-# --------------------------------------------------------------------------
-
 def _docx_text(path: Path) -> str:
-    """纯 Python 解析 .docx。docx 是 zip + OOXML，无需外部依赖。
-
-    按 <w:p> 分段、<w:tab> 转制表符、<w:br>/<w:cr> 转换行，保持可读的纯文本。
-    """
+    """纯 Python 解析 .docx。docx 是 zip + OOXML，无需外部依赖。"""
     import xml.etree.ElementTree as ET
     import zipfile
 
@@ -337,8 +438,8 @@ def _convert_via_soffice(path: Path) -> str:
 def word_document_text(path) -> str:
     """跨平台读取 .doc/.docx 正文文本，取不到时返回空字符串。
 
-    macOS 保留原有的 textutil 路径(对两种格式都可靠)；其他平台 .docx 走内置
-    OOXML 解析，.doc 依次尝试 LibreOffice 与 pandoc。
+    macOS 保留原有的 textutil 路径；其他平台 .docx 走内置 OOXML 解析，
+    .doc 依次尝试 LibreOffice 与 pandoc。
     """
     import shutil
 

@@ -1,19 +1,20 @@
 # Ran-ASKS
-> 当前 main 版本: v0.22.0
+> 当前 main 版本: v0.25.2
 
 ### ⬅️ 找原始版本？
 
-**这个仓库是 Windows 移植版。** 原始项目由**冉仕举老师**开发，在 macOS 和 Linux 上运行：
+**这个仓库是 Windows 移植版。** 原始项目由**冉仕举老师**开发，维护的是 macOS 版本：
 
 > ## 👉 https://github.com/ranshiju/Ran-ASKS
 
-**macOS / Linux 请用原版，只有 Windows 才需要这个移植版。**
-本移植版基于上游 **v0.22.0**（commit `17adee8541b7`，2026-11-03 同步），上游每发一版就跟一版。
+**macOS 请用原版，Windows 用这个移植版。** 上游自 v0.25.2 起只维护、验收 macOS 版本，
+Windows 支持由本移植版负责。
+本移植版基于上游 **v0.25.2**（commit `9eea1fa15621`，2026-11-11 同步），上游每发一版就跟一版。
 
 > **说明：** 这是 [ranshiju/Ran-ASKS](https://github.com/ranshiju/Ran-ASKS) 的 **Windows 兼容移植版**。
 > **只改可移植性，不改方法、数据契约和行为。**
 >
-> - **基于上游版本：v0.22.0**（commit `17adee8541b7`，2026-11-03 同步）
+> - **基于上游版本：v0.25.2**（commit `9eea1fa15621`，2026-11-11 同步）
 > - 上游每发一个版本就跟一次，详见 [`DOWNSTREAM.md`](DOWNSTREAM.md)
 > - 改了哪些、许可条款见 [`FORK_NOTICE.md`](FORK_NOTICE.md)
 >   （PolyForm Noncommercial 1.0.0，仅限非商业用途，条款原样保留）
@@ -34,7 +35,17 @@
 > 用 uv 的话要**去掉 `--frozen`**，加 `--default-index https://pypi.tuna.tsinghua.edu.cn/simple`
 > （带 `--frozen` 时镜像会被忽略）。详见 [`docs/WINDOWS.md`](docs/WINDOWS.md#在中国大陆安装用国内镜像)。
 
-[English](README.md) | [简体中文](README.zh-CN.md) | **[Gallery · 精选作品](https://ranshiju.github.io/Ran-ASKS/)**
+[English](README.md) | [简体中文](README.zh-CN.md)
+
+## [Gallery · 看看 ASKS 做出了什么](https://ranshiju.github.io/Ran-ASKS/)
+
+浏览科普展板、学术报告、双语简历和科普文章，了解每件作品用到了哪些 ASKS 功能。
+
+[![ASKS 作品精选：科普展板局部、学术报告页面与科普漫画配图](docs/assets/gallery-preview.png)](https://ranshiju.github.io/Ran-ASKS/)
+
+**[浏览全部作品 →](https://ranshiju.github.io/Ran-ASKS/)**
+
+---
 
 **联系邮箱：** [sjran@cnu.edu.cn](mailto:sjran@cnu.edu.cn)
 
@@ -44,7 +55,7 @@
 
 **项目更新日志：** [CHANGELOG.md](CHANGELOG.md)
 
-**平台版本：** 本仓库是 Shi-Ju Ran 开发的 macOS 版本；另有其他合作者开发维护的
+**平台版本：** 本仓库仅维护、发布和验收 Shi-Ju Ran 开发的 macOS 版本；另有其他合作者开发维护的
 [Windows 版本](https://github.com/RuichengQu/Ran-ASKS-Windows)。安装方法与支持范围以
 各仓库说明为准；此入口不代表跨平台兼容性认证，也不授予 Reference Distribution 身份。
 
@@ -74,6 +85,31 @@ Markdown 版是默认在线阅读入口。PDF 保留用于下载和打印，不�
 
 *保留的来源被编译为互补的 Wiki 与图结构界面。这些界面为后续工作提供导航，
 而事实使用最终返回到具有明确地址的来源证据。*
+
+## v0.25.2 的主要改进
+
+主仓库的发布校验与运行时 CI 现仅在 macOS 执行，与实际维护版本一致。
+Windows 和 Linux 不属于本仓库的支持与发布验收范围。skill 与持续工作仍按仓库内
+协议交付给具备相应能力的智能体；这种可移植性不等于其他操作系统兼容承诺。
+已经落地的共享可靠性修复保留。
+
+论文评估先提炼核心科学问题，再逐条分类贡献、给出 1–10 分重要性评分，并单独评价
+证据强度，建议强调顺序与补证事项。评分不是录用概率。摘要和全文改进在实质改稿前
+展示科学定位，并遵循用户明确提出的定位确认要求。详见[论文评估规范](operations/research/manuscript-evaluation.md)。
+
+[引用论文集合](operations/CITING_PAPERS.md)支持有界 OpenAlex 检索、导入、去重与按日期导出；
+独立的[论文影响评价](operations/PAPER_IMPACT.md)通过绑定 Raw 来源的全文引文分析第三方讨论。
+引用元数据、作者或期刊偏好用于安排阅读顺序，不直接证明科学影响。两类工作均保留本地状态。
+
+可复用 skill 与持续工作模板随仓库交付，智能体可读取仓库内规范并调用确定性命令；
+自动发现 skill 的方式取决于宿主。Core 依赖支持基础命令发现及研究工作的初始化与恢复，
+数值运算按需提示安装 analysis 依赖。Python 环境、已安装程序库和用户实际工作实例
+不随仓库发布；尚未认证 WorkBuddy 或 zcode 的兼容性。
+
+共享文件锁、路径校验与 Python 子进程编码的改进由 macOS 运行时回归验证。
+摄入保留可操作的失败详情，
+改进来源脚注指引，并为 PPTX 提供内容覆盖复核提示。Gallery 新增 11 页 Layer Edelstein
+Effect 学术报告，提供 PDF 与可编辑 PPTX，已批准作品增至 15 件。具体范围见[更新日志](CHANGELOG.md)。
 
 ## Source-first 摄入与知识单元（预览）
 
@@ -551,9 +587,19 @@ Agent 路径不隐式回落到 API。
 ## 使用真实材料
 
 只有所选工作流需要模型或远程提取后端时，才把 `.env.example` 复制为 `.env`。
-摄入编排由独立的
-`INGEST_BACKEND` 选择；API 摄入还可以通过 `INGEST_GENERATION_*` 和
-`INGEST_PROPOSITION_*` 分别设置生成模型与命题抽取模型，未设置时复用主 LLM。
+摄入编排由独立的 `INGEST_BACKEND` 选择。API 摄入的文本模型只需指定两个角色，
+并提供相应服务地址与 API key：
+
+| 角色 | 配置 | 用途 |
+| --- | --- | --- |
+| 摄入 LLM | `LLM_MODEL`，可用 `INGEST_GENERATION_*` 单独覆盖 | 正常内容生成与抽取 |
+| 兜底子 agent LLM | `SEMANTIC_RECOVERY_MODEL` 及对应的 API 地址、key | 原恢复预算内符合条件的校验失败 |
+
+示例让生成与命题抽取继承所选摄入模型，无须再选命题模型。`INGEST_PROPOSITION_*`
+和 `WIKI_RECOVERY_*` 是进阶覆盖项；仅修 Wiki 引用的流程未单独配置时仍使用摄入模型。
+两个角色可以使用同一或不同供应商。可从[模型中立示例](examples/providers/openai-compatible.env.example)
+开始；FlashX、EV 只是个人配置示例，不是必需型号。Embedding、视觉模型和 PDF
+解析器仍按具体工作流独立配置。
 可选漫画生成使用 `COMIC_IMAGE_*`、已登记图片模型，并要求每次真实调用显式传入
 `--allow-remote`；详见 `operations/COMIC_GENERATION.md`。
 随后阅读 `AGENTS.md`：

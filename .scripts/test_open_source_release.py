@@ -2,6 +2,7 @@
 """Regression checks for manifest-governed public release construction."""
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -136,17 +137,17 @@ def check_version_progression() -> None:
         git("config", "user.email", "release-test@example.invalid")
         assert release.git_publication_diff(repository) == (set(), None)
         version_path = repository / "VERSION"
-        version_path.write_text("0.4.0\n")
+        version_path.write_text("0.4.0\n", encoding="utf-8", newline="\n")
         git("add", "-A")
         git("commit", "-qm", "baseline")
         assert release.git_publication_diff(repository) == (set(), None)
-        (repository / "README.md").write_text("New capability\n")
+        (repository / "README.md").write_text("New capability\n", encoding="utf-8", newline="\n")
         changes, base = release.git_publication_diff(repository)
         assert changes == {"README.md"} and base == "HEAD"
         for candidate in ["0.4.0", "0.3.9"]:
             assert release.version_progression_errors(repository, candidate, changes, base)
         assert not release.version_progression_errors(repository, "0.5.0", changes, base)
-        version_path.write_text("0.5.0\n")
+        version_path.write_text("0.5.0\n", encoding="utf-8", newline="\n")
         git("add", "-A")
         changes, base = release.git_publication_diff(repository)
         assert changes == {"VERSION", "README.md"} and base == "HEAD"
@@ -156,7 +157,7 @@ def check_version_progression() -> None:
         assert not release.version_progression_errors(repository, "0.5.0", changes, base)
         for candidate in ["0.4.0", "0.3.9"]:
             assert release.version_progression_errors(repository, candidate, changes, base)
-        (repository / "README.md").write_text("Same-version edit\n")
+        (repository / "README.md").write_text("Same-version edit\n", encoding="utf-8", newline="\n")
         git("add", "-A")
         git("commit", "-qm", "unversioned update")
         changes, base = release.git_publication_diff(repository)
@@ -179,11 +180,17 @@ def check_documentation_omissions() -> None:
             target.write_text(term, encoding="utf-8", newline="\n")
             errors = release.documentation_omission_errors(destination, manifest, {path})
             assert len(errors) == 1 and path in errors[0], errors
-        skill_path = ".codex/skills/manuscript-diagnosis/SKILL.md"
-        target = destination / skill_path
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text("稿件诊断 manuscript-diagnosis", encoding="utf-8", newline="\n")
-        assert not release.documentation_omission_errors(destination, manifest, {skill_path})
+        for runtime_path in (
+            ".codex/skills/manuscript-diagnosis/SKILL.md",
+            ".codex/skills/academic-abstract/SKILL.md",
+            ".codex/skills/manuscript-improvement/SKILL.md",
+            ".codex/skills/manuscript-evaluation/SKILL.md",
+            "operations/research/manuscript-evaluation.md",
+        ):
+            target = destination / runtime_path
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text("稿件诊断 manuscript-diagnosis", encoding="utf-8", newline="\n")
+            assert not release.documentation_omission_errors(destination, manifest, {runtime_path})
 
 
 def check_private_release_boundary() -> None:
@@ -192,15 +199,15 @@ def check_private_release_boundary() -> None:
         root = Path(temporary).resolve() / 'source'
         root.mkdir()
         (root / 'private').mkdir()
-        (root / 'private/synthetic.md').write_text('SYNTHETIC PRIVATE')
+        (root / 'private/synthetic.md').write_text('SYNTHETIC PRIVATE', encoding="utf-8", newline="\n")
         (root / 'assets').mkdir()
-        (root / 'assets/public.md').write_text('SYNTHETIC PUBLIC')
+        (root / 'assets/public.md').write_text('SYNTHETIC PUBLIC', encoding="utf-8", newline="\n")
         (root / 'assets/link.md').symlink_to(root / 'private/synthetic.md')
         (root / 'linked').symlink_to(root / 'private', target_is_directory=True)
         destination = root.parent / 'release'
         destination.mkdir()
         sentinel = destination / 'keep.txt'
-        sentinel.write_text('unchanged')
+        sentinel.write_text('unchanged', encoding="utf-8", newline="\n")
         base = {'include': [], 'exclude': [], 'public_assets': {}, 'template_dirs': []}
         invalid = [
             {'include': ['private/**']},
@@ -264,6 +271,47 @@ def check_pdf_render_health() -> None:
             raise AssertionError("blank PDF accepted")
 
 
+def check_research_template_lifecycle(destination: Path) -> None:
+    """Published resources must support creation and recovery in new processes."""
+    manifest = release.load_manifest()
+    template = Path("projects/_templates/research")
+    expected = {p.relative_to(REPO).as_posix()
+                for p in (REPO / template).rglob("*") if p.is_file()}
+    published_projects = {p.relative_to(destination).as_posix()
+                          for p in (destination / "projects").rglob("*") if p.is_file()}
+    assert published_projects == expected
+    assert expected <= set(manifest["include"]), "template files must be exact-allowlisted"
+    assert not release.git_ignored_files(destination, expected)
+    for path in ("projects/local-input/manuscript.pdf",
+                 "projects/_templates/research/notes/private.md"):
+        ignored = subprocess.run(["git", "check-ignore", path], cwd=destination,
+                                 capture_output=True, text=True, encoding="utf-8", errors="replace")
+        assert ignored.returncode == 0, ignored.stderr
+
+    project = "public-portability-probe"
+    env = os.environ.copy()
+    env.pop("WIKIGRAPH_PROJECTS_DIR", None)
+    def command(script, *args):
+        result = subprocess.run([sys.executable, "-B", f".scripts/{script}.py", *args],
+                                cwd=destination, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace")
+        assert result.returncode == 0, result.stdout + result.stderr
+        return result.stdout
+    try:
+        command("research_project", "init", project)
+        command("research_project", "validate", project, "--strict")
+        saved = json.loads(command("workspace_state", "memory", "add", project,
+                                   "--title", "Synthetic decision", "--kind", "decision",
+                                   "--content", "public-resume-marker"))
+        command("workspace_state", "item", "add", project, "--title", "Synthetic task",
+                "--state", "active", "--next-action", "Resume synthetic work")
+        recalled = command("workspace_state", "recall", project)
+        assert saved["id"] in recalled and "Resume synthetic work" in recalled
+        assert "public-resume-marker" in command("workspace_state", "memory", "get", project, saved["id"])
+        command("workspace_state", "doctor", project)
+    finally:
+        shutil.rmtree(destination / "projects" / project, ignore_errors=True)
+
+
 def main() -> None:
     check_private_release_boundary()
     check_documentation_omissions()
@@ -302,7 +350,12 @@ def main() -> None:
             "SKILL.md", "agents/openai.yaml", "scripts/diagnosis_preflight.py",
             "scripts/test_diagnosis_preflight.py",
         }
-        assert not (destination / "projects").exists()
+        check_research_template_lifecycle(destination)
+        for name in ("academic-abstract", "manuscript-improvement", "manuscript-evaluation"):
+            root = destination / ".codex/skills" / name
+            assert {p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file()} == {
+                "SKILL.md", "agents/openai.yaml",
+            }
         private_ignored = subprocess.run(
             ["git", "check-ignore", "projects/local-input/manuscript.pdf"],
             cwd=destination, text=True, encoding="utf-8", errors="replace", capture_output=True,
@@ -555,7 +608,7 @@ def main() -> None:
         provenance["payload_sha256"] = release.release_payload_sha256(destination)
         provenance_path.write_text(
             release.json.dumps(provenance, ensure_ascii=False, indent=2, sort_keys=True) + "\n",
-            encoding="utf-8",
+            encoding="utf-8", newline="\n",
         )
         synchronized = run("verify", str(destination))
         assert "Public release verified" in synchronized.stdout
@@ -575,7 +628,7 @@ def main() -> None:
         original_changelog = changelog_path.read_text(encoding="utf-8")
         changelog_path.write_text(
             original_changelog.replace(f"## [{expected_version}]", "## [9.9.9]", 1),
-            encoding="utf-8",
+            encoding="utf-8", newline="\n",
         )
         stale_changelog = run("verify", str(destination), expected=1)
         assert "CHANGELOG.md missing current release heading" in stale_changelog.stderr
@@ -583,7 +636,7 @@ def main() -> None:
 
         changelog_path.write_text(
             original_changelog.replace("## [Unreleased]", "## [Unreleased]\n\n## [9.9.9]", 1),
-            encoding="utf-8",
+            encoding="utf-8", newline="\n",
         )
         misordered = run("verify", str(destination), expected=1)
         assert "newest release heading must match VERSION" in misordered.stderr

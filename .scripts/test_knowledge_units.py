@@ -30,7 +30,7 @@ class KnowledgeTests(unittest.TestCase):
         self.source = self.receive("first.md", "# Conditional algorithm\nUnder condition A, method X may improve efficiency.\n")
 
     def receive(self, name, text):
-        path = self.root/name; path.write_text(text)
+        path = self.root/name; path.write_text(text, encoding="utf-8", newline="\n")
         return si.ingest(path, repo=self.root)
 
     def prepare(self, source=None, **kw):
@@ -110,7 +110,7 @@ class KnowledgeTests(unittest.TestCase):
         self.assertTrue(qa.execute('read_raw',{'locator':preview['locator']})['ok'])
         # The candidate remains navigation if its underlying source later changes.
         path=self.root/preview['locator'].split('#')[0]
-        path.write_text(path.read_text(encoding="utf-8")+'\nChanged source bytes.\n')
+        path.write_text(path.read_text(encoding="utf-8")+'\nChanged source bytes.\n', encoding="utf-8", newline="\n")
         self.assertEqual(ks.search('conditional algorithm',repo=self.root)['candidates'][0]['evidence_preview'],[preview])
         self.assertFalse(qa.execute('read_raw',{'locator':preview['locator']})['ok'])
 
@@ -256,7 +256,7 @@ class KnowledgeTests(unittest.TestCase):
         fresh, packet = self.prepare(source, target=uid, source_locators=[locator], refresh=True)
         self.stage(fresh, [operation])
         path = self.root / locator.split("#")[0]
-        path.write_text(path.read_text(encoding="utf-8") + "Changed source.\n")
+        path.write_text(path.read_text(encoding="utf-8") + "Changed source.\n", encoding="utf-8", newline="\n")
         self.assertFalse(kc.check(fresh["job_id"], repo=self.root)["ready"])
         self.assertEqual(ks.read(uid, repo=self.root)["revision"], 2)
 
@@ -649,7 +649,7 @@ class KnowledgeTests(unittest.TestCase):
         self.assertIn("conflict",result["results"]["item-1"]["error"])
         task,packet=self.prepare(refresh=True,focus="conditional algorithm")
         self.stage(task,[self.op(packet,action="attach",target=uid)])
-        (self.root/self.source["parse_path"]).write_text("Tampered source")
+        (self.root/self.source["parse_path"]).write_text("Tampered source", encoding="utf-8", newline="\n")
         result=kc.apply(task["job_id"],repo=self.root)
         self.assertEqual(result["results"]["item-1"]["status"],"failed")
         self.assertEqual(ks.read(uid,repo=self.root)["revision"],1)
@@ -694,11 +694,11 @@ class KnowledgeTests(unittest.TestCase):
         bundle=self.root/"bundle"; bundle.mkdir()
         (bundle/"paper.pdf").write_bytes(b"%PDF-test-original")
         text="# Conditional algorithm\nUnder condition A, method X may improve efficiency.\n"
-        (bundle/"paper.md").write_text(text)
+        (bundle/"paper.md").write_text(text, encoding="utf-8", newline="\n")
         first=si.ingest(bundle/"paper.pdf",repo=self.root,reuse_parse=bundle)
         task,packet=self.prepare(first); self.stage(task,[self.op(packet)])
         uid=kc.apply(task["job_id"],repo=self.root)["results"]["item-1"]["id"]
-        (bundle/"paper.md").write_text(text+"The parse now includes an additional limitation.\n")
+        (bundle/"paper.md").write_text(text+"The parse now includes an additional limitation.\n", encoding="utf-8", newline="\n")
         second=si.ingest(bundle/"paper.pdf",repo=self.root,reuse_parse=bundle)
         self.assertEqual(first["source_id"],second["source_id"])
         self.assertNotEqual(first["parse_id"],second["parse_id"])
@@ -736,7 +736,7 @@ class KnowledgeTests(unittest.TestCase):
         from frontier import parse_record
         record,body=parse_record(path)
         record["evidence"][0]["assessed_revision"]=0  # isolated imported legacy fixture
-        path.write_text(ks.render({**record,"statement":body}))
+        path.write_text(ks.render({**record,"statement":body}), encoding="utf-8", newline="\n")
         ks.index_unit(self.root,uid)
         task,packet=self.prepare(refresh=True,focus="conditional algorithm")
         self.stage(task,[self.op(packet,action="attach",target=uid)])
@@ -801,7 +801,7 @@ class KnowledgeTests(unittest.TestCase):
 
     def test_source_tampering_prevents_new_publication(self):
         task,packet=self.prepare(); self.stage(task,[self.op(packet)])
-        (self.root/self.source["parse_path"]).write_text("Tampered source")
+        (self.root/self.source["parse_path"]).write_text("Tampered source", encoding="utf-8", newline="\n")
         result=kc.apply(task["job_id"],repo=self.root)
         self.assertEqual(result["results"]["item-1"]["status"],"failed")
         self.assertFalse((self.root/"academic/knowledge/units").exists())
@@ -885,7 +885,7 @@ class KnowledgeTests(unittest.TestCase):
         from frontier import parse_record
         meta,body=parse_record(path)
         meta.pop("content_role");meta["statement"]=body
-        path.write_text(ks.render(meta))  # isolated legacy-format fixture
+        path.write_text(ks.render(meta), encoding="utf-8", newline="\n")  # isolated legacy-format fixture
         before=path.read_bytes()
         self.assertEqual(ks.read(uid,repo=self.root)["content_role"],"unspecified")
         self.assertEqual(path.read_bytes(),before)
@@ -1046,6 +1046,57 @@ class KnowledgeTests(unittest.TestCase):
         _,focused=self.prepare(focus="CompletelyUnseenTerm")
         self.assertEqual(normal['coverage']['provided_ranges'],focused['coverage']['provided_ranges'])
         self.assertFalse(focused['focus_selection']['matched_terms'])
+
+    def test_all_named_sections_precede_incidental_lexical_hits(self):
+        titles = ['Event Formation', 'Memory Retrieval', 'Cache Accounting', 'Error Conditions']
+        chunks = [(1, 2, 'Overview of event formation memory retrieval cache accounting error conditions.')]
+        chunks += [(3+i*2, 4+i*2, f'## {title}\nA selected definition.')
+                   for i, title in enumerate(titles)]
+        for count in (3, 4):
+            with self.subTest(count=count):
+                selected, _ = kc.focused_chunks(chunks, '; '.join(titles[:count]))
+                self.assertEqual(set(selected), set(range(1, count+1)))
+                # Repeating a request or a heading within one chunk adds no slots.
+                repeated = [*chunks]
+                repeated[1] = (3, 4, '## Event Formation\n## Event Formation')
+                selected, _ = kc.focused_chunks(repeated, '; '.join(titles[:count]+titles[:1]))
+                self.assertEqual(set(selected), set(range(1, count+1)))
+
+    def test_lexical_focus_still_fills_only_two_priority_slots(self):
+        chunks = [(1, 2, '## Event Formation\nSelected events.'),
+                  (3, 4, 'Memory retrieval strategy cache accounting details.'),
+                  (5, 6, 'Another memory retrieval strategy.'),
+                  (7, 8, 'Cache accounting elsewhere.')]
+        for focus in ('Event Formation; memory retrieval strategy cache accounting',
+                      'memory retrieval strategy cache accounting'):
+            with self.subTest(focus=focus):
+                selected, _ = kc.focused_chunks(chunks, focus)
+                self.assertEqual(len(selected), 2)
+                self.assertEqual(selected[0], 0 if focus.startswith('Event') else 1)
+
+    def test_three_named_sections_reach_packet_before_neighbors(self):
+        lines = ['Background observations with no requested definition. '*4 for _ in range(288)]
+        lines[:32] = ['A short introduction.']*32
+        titles = ['Event Formation', 'Memory Retrieval', 'Cache Accounting']
+        for pos, title in zip((64, 160, 224), titles):
+            lines[pos] = f'## {title}'
+            lines[pos+1] = f'REQUIRED_{pos} is defined only under LOCAL_CONDITION_{pos}.'
+        source = self.receive('three-requested-sections.md', '\n'.join(lines))
+        _, packet = self.prepare(source, max_tokens=9000, focus='; '.join(titles))
+        shown = '\n'.join(b['text'] for b in packet['blocks'])
+        for pos in (64, 160, 224):
+            self.assertIn(f'REQUIRED_{pos}', shown)
+            self.assertIn(f'LOCAL_CONDITION_{pos}', shown)
+        self.assertLessEqual(kc.token_count(packet)+kc.token_count(kc.instructions(packet)), 11000)
+        # A tighter budget reports priority separately from actual coverage.
+        _, small = self.prepare(source, max_tokens=2700, focus='; '.join(titles))
+        self.assertEqual(len(small['focus_selection']['priority_ranges']), 3)
+        ranges = small['coverage']['provided_ranges']
+        self.assertTrue(any(not any(a <= lo and hi <= b for a,b in ranges)
+                            for lo,hi in small['focus_selection']['priority_ranges']))
+        self.assertTrue(small['coverage']['unread_ranges'])
+        self.assertFalse(small['coverage']['exhaustive_knowledge'])
+        self.assertLessEqual(kc.token_count(small)+kc.token_count(kc.instructions(small)), 4700)
 
     def test_shared_heading_words_do_not_hide_later_requested_section(self):
         cases = [

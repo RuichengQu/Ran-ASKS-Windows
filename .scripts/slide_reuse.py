@@ -10,7 +10,7 @@ import re
 import shutil
 import tempfile
 import zipfile
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from xml.dom import minidom
 
 import pptx_structure as structure
@@ -158,7 +158,7 @@ def transform(source, output, profile, values=None):
                     ids = elements(shape, 'p', 'cNvPr')
                     if ids:
                         shapes[ids[0].getAttribute('id')] = shape
-            relpart = (Path(page['part']).parent / '_rels' / (Path(page['part']).name + '.rels')).as_posix()  # 压缩包内路径必须是正斜杠（Windows 上 str() 会拼出反斜杠）
+            relpart = str(PurePosixPath(page['part']).parent / '_rels' / (PurePosixPath(page['part']).name + '.rels'))
             rels = minidom.parseString(package[relpart]) if relpart in package else None
             for slot in profile['slots']:
                 if slot['page'] != page['number']:
@@ -280,11 +280,19 @@ def render_artifacts(folder):
         library.qa.render_page(kind, rendered, i, folder/f'preview-{i}.png', dpi=90)
 
 
-def prepare(component, profile, target, name):
+def prepare(component, profile, target, name, *, allow_staged=False):
     component = Path(component).absolute()
     safe_input(component/'receipt.json')
-    require(component.resolve().is_relative_to((library.REPO/'slide-library/templates').resolve()), 'Use a collected component')
+    collected = component.resolve().is_relative_to((library.REPO/'slide-library/templates').resolve())
+    staged = allow_staged and component.resolve().is_relative_to((library.REPO/'temp').resolve())
+    require(collected or staged, 'Use a collected component or an explicitly staged intake candidate')
     parent = library.verify_bundle(component)
+    if staged:
+        origin = (library.REPO/parent['source']).resolve()
+        parts = origin.relative_to(library.REPO).parts if origin.is_relative_to(library.REPO) else ()
+        require(len(parts) >= 3 and parts[0] in {'academic', 'admin', 'teaching', 'business'} and parts[1] == 'raw',
+                'Staged reuse requires an archived public Raw source')
+        require(library.vision.digest(origin) == parent['source_sha256'], 'Staged Raw source changed')
     source = component/'component.pptx'
     data = structure.extract(source)
     validate_profile(profile, data)
@@ -303,7 +311,7 @@ def prepare(component, profile, target, name):
             example = {s['id']: s['placeholder'] if s['type'] == 'text' else '/path/to/' + s['id'] + '.png'
                        for s in profile['slots']}
             library.vision.write(pending/'values.example.json', example)
-        (pending/'component.md').write_text(usage_md(name, profile, parent), encoding='utf-8')
+        (pending/'component.md').write_text(usage_md(name, profile, parent), encoding='utf-8', newline="\n")
         render_artifacts(pending)
         receipt = {k: copy.deepcopy(parent[k]) for k in ('source', 'source_sha256', 'pages', 'limitations')}
         receipt.update(schema=COMPONENT_SCHEMA, name=name, reuse_kind=profile['kind'],

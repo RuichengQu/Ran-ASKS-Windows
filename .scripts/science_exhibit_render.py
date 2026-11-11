@@ -179,7 +179,10 @@ def normalized(text):
 
 
 def validate_rendered_lines(objects, rendered_lines):
-    import fitz
+    try:
+        import pymupdf as fitz  # PyMuPDF >= 1.24 的模块名
+    except ImportError:  # 旧版 PyMuPDF 只有 fitz
+        import fitz
     assigned = set()
     for obj in objects:
         if obj['type'] != 'text':

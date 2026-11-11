@@ -30,7 +30,7 @@ class SourceIngestTests(unittest.TestCase):
         for mod, name in ((sl, "REPO"), (qa, "_REPO"), (wg, "REPO")):
             self.stack.enter_context(patch.object(mod, name, self.root))
         self.source = self.root / "input.md"
-        self.source.write_text("# Tensor networks\nContraction complexity depends on topology.\n张量网络用于量子模拟。\n")
+        self.source.write_text("# Tensor networks\nContraction complexity depends on topology.\n张量网络用于量子模拟。\n", encoding="utf-8", newline="\n")
 
     def ingest(self, path=None, **kw):
         return si.ingest(path or self.source, repo=self.root, **kw)
@@ -42,7 +42,7 @@ class SourceIngestTests(unittest.TestCase):
         folder = self.root / name
         folder.mkdir()
         (folder / "paper.pdf").write_bytes(b"%PDF-test-original")
-        (folder / "paper.md").write_text(text)
+        (folder / "paper.md").write_text(text, encoding="utf-8", newline="\n")
         return folder
 
     def test_source_is_searchable_without_wiki_graph_or_llm(self):
@@ -68,12 +68,41 @@ class SourceIngestTests(unittest.TestCase):
         self.assertEqual(a["source_id"], b["source_id"])
         self.assertEqual(b["origin_count"], 2)
         self.assertEqual(len(self.receipt(b)["pending_jobs"]), 1)
-        self.source.write_text("A scientifically different version.\n")
+        self.source.write_text("A scientifically different version.\n", encoding="utf-8", newline="\n")
         self.assertNotEqual(self.ingest()["source_id"], a["source_id"])
+
+    def test_search_labels_same_filename_sources_from_bound_opening_headings(self):
+        sources = []
+        for name, title in (("a", "Trainability of classifiers"), ("b", "Classification with tensor networks")):
+            folder = self.root / name
+            folder.mkdir()
+            path = folder / "paper.md"
+            path.write_text(f"# {title}\nClassifier result.\n", encoding="utf-8", newline="\n")
+            sources.append(self.ingest(path))
+        before = {p: p.read_bytes() for p in (self.root / "academic").rglob("*") if p.is_file()}
+        hits = si.search("Classifier", repo=self.root)["candidates"]
+        self.assertEqual({h["title"] for h in hits}, {"Trainability of classifiers", "Classification with tensor networks"})
+        for hit in hits:
+            self.assertEqual(hit["filename_title"], "paper")
+            self.assertEqual(hit["title_basis"], "opening_heading_unverified")
+            self.assertTrue(qa.execute("read_raw", {"locator": hit["locator"]})["ok"])
+        self.assertEqual(before, {p: p.read_bytes() for p in before})
+
+    def test_search_heading_is_only_an_opening_navigation_label(self):
+        for body in ("Introductory prose.\n# Later result\nClassifier result.",
+                     "```md\n# Code example\n```\nClassifier result.",
+                     "## Abstract\nClassifier result."):
+            with self.subTest(body=body):
+                self.source.write_text(body, encoding="utf-8", newline="\n")
+                source = self.ingest()
+                hit = next(h for h in si.search("Classifier", repo=self.root, topk=20)["candidates"]
+                           if h["source_id"] == source["source_id"])
+                self.assertEqual(hit["title"], "input")
+                self.assertEqual(hit["title_basis"], "filename_unverified")
 
     def test_late_match_excerpt_keeps_bound_full_passage_locator(self):
         body = "Background context. " * 60 + "\nOnly after approval, quarterly reports include the next work plan.\n"
-        self.source.write_text(body)
+        self.source.write_text(body, encoding="utf-8", newline="\n")
         self.ingest()
         hit = si.search("quarterly reports approval", repo=self.root)["candidates"][0]
         self.assertIn("Only after approval", hit["excerpt"])
@@ -89,7 +118,7 @@ class SourceIngestTests(unittest.TestCase):
     def test_same_source_body_precedes_reference_but_citations_stay_searchable(self):
         lines=["# Study", "Trainability requires a nondegenerate input."]+[""]*30
         lines += ["## References", "Aster. Trainability and optimization. DOI: example."]
-        self.source.write_text("\n".join(lines))
+        self.source.write_text("\n".join(lines), encoding="utf-8", newline="\n")
         self.ingest()
         ordinary=si.search("Aster trainability",repo=self.root,topk=5)
         self.assertIn('nondegenerate',ordinary['candidates'][0]['excerpt'])
@@ -107,7 +136,7 @@ class SourceIngestTests(unittest.TestCase):
         lines=['# Study','## Reference implementation','Aster method.','## IV. References',
                'Aster citation.','### Further reading','More citations.','## Appendix','Aster derivation.']
         self.assertEqual(si.reference_section_lines(lines),{4,5,6,7})
-        self.source.write_text('\n'.join(lines))
+        self.source.write_text('\n'.join(lines), encoding="utf-8", newline="\n")
         self.ingest()
         result=si.search('Aster',repo=self.root)
         self.assertEqual(result['candidates'][0]['section_role'],'unspecified')
@@ -231,7 +260,7 @@ class SourceIngestTests(unittest.TestCase):
         folder = self.bundle()
         first = self.ingest(folder / "paper.pdf", reuse_parse=folder)
         old_locator = si.search("correlation", repo=self.root)["candidates"][0]["locator"]
-        (folder / "paper.md").write_text("Updated parse of the same measured correlation.\n")
+        (folder / "paper.md").write_text("Updated parse of the same measured correlation.\n", encoding="utf-8", newline="\n")
         second = self.ingest(folder / "paper.pdf", reuse_parse=folder)
         self.assertEqual(first["source_id"], second["source_id"])
         self.assertNotEqual(first["parse_id"], second["parse_id"])
@@ -267,7 +296,7 @@ class SourceIngestTests(unittest.TestCase):
             self.assertEqual(repeated["status"], "received")
             si.resume(first["source_id"], repo=self.root)
             self.assertEqual(parse.call_args.kwargs["reuse_parse"], str(folder))
-        (folder / "paper.md").write_text("Restored measured correlation.\n")
+        (folder / "paper.md").write_text("Restored measured correlation.\n", encoding="utf-8", newline="\n")
         self.assertEqual(si.resume(first["source_id"], repo=self.root)["status"], "source_ready")
 
     def test_managed_parser_pins_cache_and_refresh_versions_configuration(self):
@@ -276,7 +305,7 @@ class SourceIngestTests(unittest.TestCase):
         calls = []
         def extract(paper_id, *, engine, papers_dir):
             calls.append(engine)
-            (papers_dir / paper_id / "paper.md").write_text("Measured result " + config["extraction"]["mineru"]["model_version"])
+            (papers_dir / paper_id / "paper.md").write_text("Measured result " + config["extraction"]["mineru"]["model_version"], encoding="utf-8", newline="\n")
             return True
         adapter = SimpleNamespace(__file__=str(Path(si.__file__).with_name("extractor.py")),
                                   load_config=lambda: config, extract_paper=extract)
@@ -295,7 +324,7 @@ class SourceIngestTests(unittest.TestCase):
     def test_tampered_text_rejected_by_search_and_direct_read(self):
         ready = self.ingest()
         locator = si.search("tensor", repo=self.root)["candidates"][0]["locator"]
-        (self.root / ready["parse_path"]).write_text("Forged claim.\n")
+        (self.root / ready["parse_path"]).write_text("Forged claim.\n", encoding="utf-8", newline="\n")
         result = si.search("tensor", repo=self.root)
         self.assertFalse(result["candidates"])
         self.assertTrue(result["issues"])
@@ -317,7 +346,7 @@ class SourceIngestTests(unittest.TestCase):
             self.assertFalse(qa.execute("source_search", inputs, subproject=scope)["ok"])
         private = self.root / "private/input.md"
         private.parent.mkdir()
-        private.write_text("Secret.\n")
+        private.write_text("Secret.\n", encoding="utf-8", newline="\n")
         with self.assertRaisesRegex(ValueError, "private"):
             self.ingest(private)
         link = self.root / "link.md"
@@ -338,7 +367,7 @@ class SourceIngestTests(unittest.TestCase):
         self.assertFalse(target.exists())
 
     def test_coverage_limits_and_fts_literal_query_are_visible(self):
-        self.source.write_text("Readable result.\n" + "X"*7000 + "\nAdditional searchable content.\n")
+        self.source.write_text("Readable result.\n" + "X"*7000 + "\nAdditional searchable content.\n", encoding="utf-8", newline="\n")
         result = self.ingest()
         self.assertEqual(result["index"]["skipped_long_lines"], [2])
         self.assertTrue(any("超长行" in x for x in result["limitations"]))

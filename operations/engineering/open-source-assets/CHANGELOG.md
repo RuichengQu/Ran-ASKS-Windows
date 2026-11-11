@@ -7,6 +7,158 @@ manifests and checksums.
 
 ## [Unreleased]
 
+## [0.25.2] - 2026-11-06
+
+### Version decision / 版本判断
+
+- PATCH: Align repository maintenance, release verification and runtime CI with its macOS-only scope while retaining Agent-host portability
+- PATCH（中文）：将仓库维护、发布验收和运行时 CI 对齐仅负责 macOS 的范围，保留跨智能体可移植交付要求
+
+### Highlights
+
+- Scoped the main repository's maintenance and release responsibility to macOS, and moved both release verification and runtime CI to macOS only.
+- Preserved repository-owned skills, persistent-work portability and shared reliability fixes. Earlier Windows/Linux exploration is historical and does not create a support commitment or release gate here.
+- Synchronized bilingual guidance, engineering contracts and the Chinese introduction PDF without changing the frozen paper artifacts or existing tags.
+
+### 主要更新
+
+- 明确主仓库仅负责 macOS 的维护与发布，发布校验和运行时 CI 均收敛到 macOS。
+- 保留仓库内 skill、持续工作的可移植交付与共享可靠性修复；此前 Windows/Linux 探索归档，不构成本仓库的支持承诺或发布门槛。
+- 同步双语说明、工程契约和中文介绍 PDF，冻结论文产物及既有标签保持。
+
+## [0.25.1] - 2026-11-06
+
+### Version decision / 版本判断
+
+- PATCH: Fix platform CI decoding and LibreOffice discovery failures and supply token-budget test dependencies without changing Core requirements
+- PATCH（中文）：修复平台 CI 发现的解码异常传播与 LibreOffice 查找问题，补齐 token 预算测试依赖，保持 Core 要求
+
+### Highlights
+
+- Fixed managed Python subprocess decoding so invalid stdout or stderr raises in the caller on Windows; nonzero exits retain decoded diagnostics and normalized newlines.
+- Kept explicit and system LibreOffice discovery available when a user home cannot be resolved. Added analysis dependencies to platform CI for fixed token-budget regressions; Core requirements are unchanged.
+- Synchronized reader guidance and the introduction PDF, preserving the immutable v0.25.0 tag and scoped platform-support claims.
+
+### 主要更新
+
+- 修复 Windows 受管 Python 子进程解码异常的传播，非法 stdout/stderr 向调用者报错，非零退出保留解码后的诊断并统一换行。
+- 用户主目录不可解析时，显式与系统 LibreOffice 路径仍可发现；平台 CI 补齐固定 token 预算测试所需的 analysis 依赖，Core 要求保持。
+- 同步读者说明与介绍 PDF，保留不可变的 v0.25.0 标签及按已测试流程界定的平台支持范围。
+
+## [0.25.0] - 2026-11-06
+
+### Version decision / 版本判断
+
+- MINOR: Add compatible contribution evaluation, persistent citation and impact workflows, and portable work templates with platform hardening
+- MINOR（中文）：新增兼容的论文贡献评估、持续引用与影响评价工作、可移植工作模板，并加强平台基础操作
+
+### Highlights
+
+- Added manuscript contribution classification and 1–10 importance scoring, separate evidence assessment and recommendations for scientific framing before substantive abstract or manuscript edits.
+- Added persistent citing-paper discovery/import/export and a separate Raw-bound third-party impact workflow. Metadata and reading preferences are not treated as verified scientific impact.
+- Shipped repository-owned writing skills and exact research initialization/recovery templates; fixed Core command discovery so numerical dependencies load only when needed. Installed environments and real user work remain excluded.
+- Added shared platform locking, path and subprocess-encoding support with Windows/Linux/macOS CI. Improved intake failure details, bounded semantic-format recovery, source-footnote guidance and PPTX review signals; broad cross-platform certification is not claimed.
+- Added the approved 11-slide Layer Edelstein Effect talk and synchronized bilingual guidance and the Chinese introduction PDF. Frozen paper artifacts are unchanged.
+
+### 主要更新
+
+- 新增论文贡献分类、1–10分重要性评分、独立证据强度评价，以及摘要或全文实质修改前的科学定位建议。
+- 新增可持续的引用论文检索、导入与导出，及独立的 Raw 证据绑定第三方影响评价；元数据与阅读偏好不直接视为已核实的科学影响。
+- 随仓库交付写作 skill 与精确批准的研究初始化、恢复模板；修复 Core 命令发现对数值依赖的提前加载，环境和真实工作实例仍排除。
+- 新增共享文件锁、路径与子进程编码适配及三平台 CI；改进摄入失败详情、有界语义格式恢复、来源脚注指引和 PPTX 复核提示，不宣称全面跨平台认证。
+- 新增已批准的11页 Layer Edelstein Effect 学术报告，同步中英文说明和中文介绍 PDF，冻结论文产物不变。
+
+## [0.24.1] - 2026-11-05
+
+### Version decision / 版本判断
+
+- PATCH: Clarify user-selected ingestion and recovery models and correct configuration examples without changing runtime routing
+- PATCH（中文）：明确摄入与兜底模型由用户选择，修正配置示例，不改变运行时路由
+
+### Highlights
+
+- Clarified that users choose the ingestion LLM and recovery subagent LLM; FlashX and EV are personal configuration examples, not required models or providers.
+- Updated bilingual setup guidance and neutral environment examples so generation and proposition extraction inherit the selected ingestion model. Stage-specific overrides remain optional; runtime routing and recovery budgets are unchanged.
+- Corrected the Chinese introduction and its PDF page to match the model-neutral explanation.
+
+### 主要更新
+
+- 明确由用户指定摄入 LLM 与兜底子 agent LLM；FlashX、EV 是个人配置示例，不要求使用特定型号或供应商。
+- 更新双语配置说明与中立环境示例，生成和命题抽取继承所选摄入模型；细分阶段配置仍可选，运行时路由与恢复预算保持。
+- 同步更正中文介绍及其 PDF 对应页面，采用模型无关的说明。
+
+## [0.24.0] - 2026-11-05
+
+### Version decision / 版本判断
+
+- MINOR: Add compatible bibliography intake, complete long-document reading and bounded API recovery while preserving evidence and transaction contracts
+- MINOR（中文）：新增兼容的书目接入、长文完整阅读与有界 API 恢复，保留证据与事务契约
+
+### Highlights
+
+- Added local RIS/BibTeX bibliography matching, bounded free publication lookup and managed updates for companions supplied with an already archived PDF. One matched local record is sufficient; formal publication metadata takes priority and dates need only the year.
+- Added complete windowed reading and evidence-bound chapter planning for long documents, plus selective visual reading and source-bound reusable-slide selection for PPTX intake.
+- Routed eligible API validation failures to configured recovery workers within existing budgets, with persistent failure and resume state. Full-document recovery-model review is not required, and Agent/API control loops remain independent.
+- Removed label-length and wording heuristics from blocking semantic checks; legacy long-phrase observations are optional. Source/citation validation, relationship coverage and extraction warnings remain. Improved batch reconciliation, source-link maintenance and public reader/Gallery guidance.
+
+### 主要更新
+
+- 新增本地 RIS/BibTeX 匹配、免费在线发表信息查询，以及已归档 PDF 补交书目的受管更新。一份匹配记录即可，优先正式发表元信息，日期只要求年份。
+- 长文支持完整分窗阅读与证据绑定的章节规划；PPTX 支持按需视觉识读与来源绑定的可复用页面选择。
+- 符合条件的 API 校验失败由配置的恢复模型在原预算内处理，保留失败与续跑记录；不要求逐篇恢复模型全文复核，Agent/API 控制循环保持独立。
+- 移除阻断语义检查中的名称长度与措辞猜测，旧长句观察改为可选；保留来源、引用、关系覆盖和提取告警。同步批次对账、来源链接维护及读者文档和 Gallery 使用指引。
+
+## [0.23.0] - 2026-11-03
+
+### Version decision / 版本判断
+
+- MINOR: Add compatible meeting identity confirmation and scoped record recovery, reading improvements and host-Agent writing profiles; synchronize Gallery and reader documentation
+- MINOR（中文）：新增兼容的会议姓名确认与记录局部恢复，改进阅读入口和宿主Agent写作规范，同步Gallery与读者文档
+
+### Highlights
+
+- Added managed meeting-name confirmation and bounded failed-record repair with source checks, exact merge scope and complete-draft recovery. Missing student files are treated separately from unresolved people; core decisions and tasks remain protected.
+- Improved query reading entries and retained titles, failed-read tracking, source citation subspans and budgeted selection of explicitly requested KU sections.
+- Added host-Agent academic-abstract and whole-manuscript writing profiles; synchronized bilingual READMEs, the Chinese introduction/PDF and Gallery navigation to current documentation.
+- Reconciled prompt-audit coverage with registered tool names. Targeted checks support the mechanisms; no whole-ingestion speedup or large-corpus semantic-quality claim is made.
+
+### 主要更新
+
+- 新增受管会议姓名确认与失败记录局部修复，保留来源检查、明确合并范围和完整草稿续跑；区分无学生档案与身份未关联，核心决策和任务保持保护。
+- 改进查询阅读入口与跨轮标题、失败读取记录、来源引用子片段，以及原预算内的KU显式章节选择。
+- 新增宿主Agent学术摘要和整篇论文写作规范，同步双语README、中文说明/PDF及Gallery到当前系统文档的导航。
+- 提示审计按实际注册工具名称核对覆盖；针对性检查支持机制，不宣称完整摄入提速或大语料语义质量收益。
+
+## [0.22.2] - 2026-11-03
+
+### Version decision / 版本判断
+
+- PATCH: Make the existing Gallery easier to discover through bilingual README navigation and selected-work previews without changing public capabilities or APIs
+- PATCH（中文）：通过双语README入口和精选作品预览提升既有Gallery的可见性，不改变公开功能或接口
+
+### Highlights
+
+- Made the Gallery prominent at the top of both READMEs with a clickable three-work preview, a linked heading and a direct browse link; complete works and capability notes remain on the independent site.
+
+### 主要更新
+
+- 在中英文 README 顶部增加醒目的 Gallery 展示区，提供可点击的三件作品预览、标题和直接入口；完整作品及功能说明集中在独立网站。
+
+## [0.22.1] - 2026-11-03
+
+### Version decision / 版本判断
+
+- PATCH: Expand the existing Gallery with eleven article reading editions and usage documentation without changing public capabilities or scientific APIs
+- PATCH（中文）：为既有Gallery增加十一篇科普文章阅读版及功能说明，不改变公开功能与科学接口
+
+### Highlights
+
+- Added PDF reading editions for all 11 completed ASKS popular-science articles, with full text and illustrations, page previews, section bookmarks and concise capability descriptions.
+
+### 主要更新
+
+- 收录 11 篇 ASKS 公众号科普文章阅读版，提供完整图文 PDF、页码预览、章节书签和简明功能说明。
+
 ## [0.22.0] - 2026-11-02
 
 ### Version decision / 版本判断
@@ -664,5 +816,21 @@ manifests and checksums.
 
 [0.21.0]: https://github.com/ranshiju/Ran-ASKS/releases/tag/v0.21.0
 
-[Unreleased]: https://github.com/ranshiju/Ran-ASKS/compare/v0.22.0...HEAD
 [0.22.0]: https://github.com/ranshiju/Ran-ASKS/releases/tag/v0.22.0
+
+[0.22.1]: https://github.com/ranshiju/Ran-ASKS/releases/tag/v0.22.1
+
+[0.22.2]: https://github.com/ranshiju/Ran-ASKS/releases/tag/v0.22.2
+
+[0.23.0]: https://github.com/ranshiju/Ran-ASKS/releases/tag/v0.23.0
+
+[0.24.0]: https://github.com/ranshiju/Ran-ASKS/releases/tag/v0.24.0
+
+[0.24.1]: https://github.com/ranshiju/Ran-ASKS/releases/tag/v0.24.1
+
+[0.25.0]: https://github.com/ranshiju/Ran-ASKS/releases/tag/v0.25.0
+
+[0.25.1]: https://github.com/ranshiju/Ran-ASKS/releases/tag/v0.25.1
+
+[Unreleased]: https://github.com/ranshiju/Ran-ASKS/compare/v0.25.2...HEAD
+[0.25.2]: https://github.com/ranshiju/Ran-ASKS/releases/tag/v0.25.2

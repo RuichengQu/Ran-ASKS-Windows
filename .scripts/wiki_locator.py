@@ -228,6 +228,7 @@ def normalize_raw_footnotes(text: str, *, reuse_inline: bool = False,
     addresses = "|".join(re.escape(locator) for locator in sorted(set(citations) | allowed, key=len, reverse=True))
     inline_pattern = re.compile(
         r"(?<![/`\[\]\(<\"'\\!])\[(?P<bracket>" + addresses + r")\](?![\[\](])"
+        r"|(?<![/`\[\]\(<\"'\\!])<(?P<angle>" + addresses + r")>(?![\[\]>(])"
         r"|(?<![\w/`\[\(<\"'])(?P<bare>" + addresses + r")(?![\w/#-]|\.[\w])"
     )
     # A shortcut reference with a definition is a real Markdown link, even when
@@ -242,7 +243,7 @@ def normalize_raw_footnotes(text: str, *, reuse_inline: bool = False,
     created = []
 
     def replace_inline(match):
-        locator = match.group("bracket") or match.group("bare")
+        locator = match.group("bracket") or match.group("angle") or match.group("bare")
         if (visible_lines[index][match.start():match.end()] != match.group(0)
                 or (match.group("bracket") and " ".join(locator.split()).casefold() in reference_labels)):
             return match.group(0)
@@ -345,12 +346,13 @@ def read_wiki_locator(value: str, section: str = "") -> dict:
     target = resolve_wiki_path(path_part or value)
     if target is None:
         raise FileNotFoundError(f"Wiki 页面未找到: {path_part or value}")
+    sections, _definitions = parse_wiki_page(target)
+    available = [entry.slug for entry in sections if entry.level >= 2]
     wanted = section or fragment
     if not wanted:
-        raise ValueError("Wiki locator 需要 heading slug，例如 page.md#retrieval-control")
-    item = get_wiki_section(target, wanted)
+        raise ValueError(f"Wiki locator 需要 heading slug；使用 page#section 或 section 参数；可用: {', '.join(available)}")
+    item = next((entry for entry in sections if entry.slug == heading_slug(wanted)), None)
     if item is None:
-        available = [entry.slug for entry in parse_wiki_page(target)[0]]
         raise KeyError(f"section '{wanted}' 不存在；可用: {', '.join(available)}")
     rel = target.resolve().relative_to(REPO.resolve()).as_posix()
     return {
@@ -468,9 +470,9 @@ def validate_claim_sections(path: Path | str, section_names: tuple[str, ...]) ->
     return errors
 
 
-def best_cited_section(path: Path | str, *terms: str) -> WikiSection | None:
-    """Choose a cited section for Graph navigation using deterministic text overlap."""
-    sections, _definitions = parse_wiki_page(path)
+def best_cited_section(path: Path | str, *terms: str, text: str | None = None) -> WikiSection | None:
+    """Choose a cited section, optionally reusing already scope-checked scan text."""
+    sections, _definitions = parse_wiki_page(path) if text is None else parse_wiki_text(text)
     candidates = [item for item in sections
                   if item.raw_citations and item.slug not in {"sources", "来源"}]
     if not candidates:

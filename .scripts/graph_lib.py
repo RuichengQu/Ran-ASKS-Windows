@@ -269,7 +269,7 @@ def _ensure_aliases_many_to_many(conn):
 @contextmanager
 def graph_writer_lock(db_path=None):
     """Serialize live graph simulations and commits across Agent processes."""
-    from platform_compat import exclusive_lock
+    from platform_compat import fcntl
 
     target = Path(db_path or GRAPH_DB).resolve()
     digest = hashlib.sha256(str(target).encode("utf-8")).hexdigest()[:16]
@@ -280,8 +280,11 @@ def graph_writer_lock(db_path=None):
     lock_dir.mkdir(parents=True, exist_ok=True)
     lock_path = lock_dir / f"{target.name}-{digest}.lock"
     with lock_path.open("a+", encoding="utf-8", newline="\n") as handle:
-        with exclusive_lock(handle):
+        fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+        try:
             yield target
+        finally:
+            fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
 
 
 def backup_graph(conn, destination):

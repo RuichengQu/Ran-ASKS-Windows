@@ -116,7 +116,7 @@ class StateTests(unittest.TestCase):
     def source(self, sid='s1', *, private=False):
         path = self.repo / ('private/raw/fixture.txt' if private else 'projects/demo/material.txt')
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text('source fixture')
+        path.write_text('source fixture', encoding="utf-8", newline="\n")
         result = content(sid)
         result['sources'] = [{'id': 'src', 'path': path.relative_to(self.repo).as_posix(),
                               'sha256': ps.file_hash(path), 'locator': 'user supplied fixture, line 1',
@@ -134,7 +134,7 @@ class StateTests(unittest.TestCase):
         with self.assertRaises(ps.StateError):
             self.apply('reorder', None, {'slide_order': ['s1', 's1', 's3']})
         file = self.repo / 'duplicate.json'
-        file.write_text('{"slides":{"s1":{},"s1":{}}}')
+        file.write_text('{"slides":{"s1":{},"s1":{}}}', encoding="utf-8", newline="\n")
         with self.assertRaises(ps.StateError):
             ps.load_json(file)
         self.assertEqual((self.store.root / 'current.json').read_bytes(), baseline)
@@ -177,7 +177,7 @@ class StateTests(unittest.TestCase):
         self.apply('build')
         old = self.store.read()
         old_hash = old['slides']['s1']['content']['sources'][0]['sha256']
-        path.write_text('changed external source')
+        path.write_text('changed external source', encoding="utf-8", newline="\n")
         self.assertEqual(self.store.summary()['status'], 'blocked')
         with self.assertRaises(ps.StateError):
             self.apply('build')
@@ -290,7 +290,7 @@ class StateTests(unittest.TestCase):
             self.store.read()
         pptx.write_bytes(old)
         receipt = self.store.root / 'revisions' / state['session']['revision_id'] / 'receipt.json'
-        receipt.write_text('{}')
+        receipt.write_text('{}', encoding="utf-8", newline="\n")
         with self.assertRaisesRegex(ps.StateError, 'Receipt integrity'):
             self.store.read()
 
@@ -370,7 +370,7 @@ class StateTests(unittest.TestCase):
             ps.Store(self.repo / 'academic/raw/presentations/deck', self.repo)
         material = self.repo / 'projects/demo/link.txt'
         material.symlink_to(outside / 'source.txt')
-        (outside / 'source.txt').write_text('not allowed')
+        (outside / 'source.txt').write_text('not allowed', encoding="utf-8", newline="\n")
         value = content()
         value['sources'] = [{'id':'source', 'path':'projects/demo/link.txt', 'sha256':ps.file_hash(material),
             'locator':'fixture', 'sensitivity':'public', 'evidence_status':'user_provided'}]
@@ -388,7 +388,7 @@ class StateTests(unittest.TestCase):
         self.apply('review', payload=approval(self.store, 's1', 'visual'))
         warnings = self.store.read()['slides']['s1']['build']['warnings']
         self.apply('lock', payload=approval(self.store, 's1', 'preview', warnings))
-        path.write_text('external update')
+        path.write_text('external update', encoding="utf-8", newline="\n")
         value['sources'][0]['sha256'] = ps.file_hash(path)
         with self.assertRaisesRegex(ps.StateError, 'locked slides'):
             self.apply('set-content', payload=value)
@@ -420,7 +420,7 @@ class StateTests(unittest.TestCase):
         state = cli('status', '--store', root)
         self.assertEqual(state['slides']['s1']['stage'], 'content_review')
         cli('commit', '--store', root, '--request', str(file), expected=1)
-        file.write_text('{"schema":"presentation-v1","schema":"duplicate"}')
+        file.write_text('{"schema":"presentation-v1","schema":"duplicate"}', encoding="utf-8", newline="\n")
         invalid = cli('check', '--store', root, '--request', str(file), expected=1)
         self.assertIn('Duplicate JSON key', invalid['error'])
 
@@ -499,7 +499,7 @@ class RealRenderTests(unittest.TestCase):
             (saved / 'README.txt').write_text(
                 'SYNTHETIC TEST ONLY. Content/design confirmations are test fixtures. '
                 'No real user preview acceptance or final assembly.\n',
-                encoding='utf-8',
+                encoding='utf-8', newline="\n",
             )
             print(f'Actual three-layout previews: {saved}')
 

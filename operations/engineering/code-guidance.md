@@ -71,7 +71,10 @@
 .scripts/route.py --task ingest --subproject academic --mode create --content other --source-kind meeting --stage 1
 .scripts/route.py --task build
 .scripts/route.py --task research
+.scripts/route.py --capability manuscript-evaluation
 .scripts/route.py --capability write --capability-profile academic
+.scripts/route.py --capability write --capability-profile academic-abstract
+.scripts/route.py --capability write --capability-profile academic-manuscript
 .scripts/route.py --capability presentation --capability-profile create
 ```
 
@@ -80,6 +83,9 @@
 - **维护发布恢复**：共享回执定义维护语义，报告承载 pending/completed/error 发布检查点；方向闭环同步所有关联事务快照。显式 reconcile 还只读核验 split handoff 对应的 canonical 子 Hub、split Scope history 和原簇完整迁移，消费已验证候选并更新 split_count；不调用模型、不写图，不能仅凭已有子 Hub 或手写 resolution 清除待审。发布失败保持文件成功状态，reconcile 或直接 resume 只恢复发布；未写出检查点时明确报告持久化失败。回归覆盖逐事务一致性、未完成候选和独立告警保留、只读图不变、重复对账、首/中途状态写入失败、报告写入失败及进程中断后重放。
 - **当前质量与历史告警**：shared `publish_maintenance_report` 调和逐项当前质量后、发布 pending 检查点前重算 `degraded`；`_compact_summary` 同样从逐项质量派生降级数，逐项显式返回当前/历史告警计数（含零值），历史不冒充未解决告警。历史误计数只通过指定报告的 reconcile 修正，不重摄入、不写 Raw 或图。运行等待、逻辑 Wiki locator 与实际文件路径、交付验收边界遵循 `operations/INBOX.md`「回执读取与交付」。
 - **research→write 组合**：进入 `research` 后保持该工作上下文；只有实际起草、改写或润色论文标题、摘要、正文、图注、附录或补充材料时调用 academic write capability。同一连续写作回合加载一次即可；讨论、查询、数据核对、实验与进度汇报不调用。顶层 `--task write` 是 general write profile 的兼容入口。
+- **论文评估**：`academic.manuscript_evaluation` 绑定 `manuscript-evaluation/general`，由 `.codex/skills/manuscript-evaluation/` 提供发现入口；`operations/research/manuscript-evaluation.md` 是分类、重要性分档、证据强度和强调顺序的单一维护源。宿主 Agent 执行判断，shared 路由只派发，不引入 API、自动评分器、工作状态或投稿操作。摘要与全文实质修改前按需组合该能力，先展示核心科学问题与贡献排序，再按定位确认约定推进；纯语言/格式修改及已有评估复用不重复启动。
+- **学术摘要**：`write/academic-abstract` 由 `artifact.write` 注册，派发共享落笔约定与 `operations/research/academic-abstract.md`；`.codex/skills/academic-abstract/` 提供发现入口。宿主 Agent 负责摘要主张、比较范围和实验意义判断；路由仅只读派发，不创建研究状态、不调用 API。讨论只按需读专项规范，实际起草与修改才加载 profile；与通用 academic profile 按需使用，不强制所有学科加载物理清单。
+- **论文系统改进**：`artifact.write` 的 `write/academic-manuscript` profile 派发 `operations/research/manuscript-improvement.md`，由 `.codex/skills/manuscript-improvement/` 提供发现入口。宿主 Agent 负责全文通读与改稿，保持 research 上下文；摘要规范按阶段复用，路由不增加语义判断、API 后端或审批状态。
 - **presentation 组合**：明确要求协作制作原生 PPT 时加载 `presentation/create`，不切换项目状态；阶段1B已提供整套原生组装与三项独立 Agent task/check/commit 入口，真实用户验收待完成；PPT形式检查、PPT引用脱敏仅明确指令触发，PPT证据核查仅用户有具体疑问时执行，三项独立且不是默认交付门禁；不得把合成测试确认冒充真实用户验收。只写讲稿/文字提纲仍用 write。Route task 与按需 capability 的覆盖关系由功能注册表声明，运行时校验再与 `ROUTES`、`CAPABILITY_ROUTES` 和工程能力包精确对账。
 - **学术报告创作经验**：`presentation/create` 同时派发 `operations/PRESENTATION.md` 的“学术论文报告的叙事与风格”，供宿主 Agent 规划背景故事、创新意义、页面可见引文与时间分配；按用途取舍，不增加 shared validator 或自动检查门禁。
 - **图片创作选项**：`presentation_artwork.py generate --creator agent|api --brief <json>` 默认 Agent；显式 API 模式须 `--allow-remote` 和 public brief，默认 `GLM-5.3-FlashX`。API 自主输出有限图元 JSON，shared 校验后输出静态 SVG/原生 HTML；不执行模型代码，越界、私有输入、篡改或调用失败不得降级成宿主代画。哈希回执区分创作、检查与用户批准；独立 FlashX 检查实际导出。
@@ -92,6 +98,7 @@
 
 ### 1.1c `.scripts/ingest_meeting.py`
 
+- **结构化任务条件（shared）**：decisions/tasks/person_updates 与正文采用同一讨论结束状态，逐项检查后续澄清、撤回、替代及适用条件；不只引用开头摘要，无法消解时明确待确认，较晚助手评论不自动优先于直接陈述。已有学生投影只接受目录 student_key；图人物存在不代表已建学生档案。议题关系需要直接支持两端联系的证据，共现或共享术语不足以认定。此指导进入 API 完整编译/记录修订与 Agent 的共享记录契约，不新增程序语义判真门。
 - **质量回执与术语来源**：completed 输出保留当前及历史质量告警；统一维护发布以 canonical state 同步质量，不将旧输出遗漏当作零告警。会议概念不为双语格式猜测英文全称，topics/reports/relations 的新增大写缩写须在各自引用的原文中出现；Agent/API 与受管会议修复共用校验，不增加模型调用。
 - **何时调用**：inbox 下的会议纪要 `.txt` 文件，代码驱动全流程摄入。支持 `--subproject academic|admin|business` 跨域存储（默认 academic）。
 - **写入**：`temp/inbox-extract/<txn>/`（entity-candidates.json、student-guidance-candidates.json、corrected.txt、entity-resolution.json、meeting-ir.json、student-guidance-report.json、wiki.md、semantic；agent 模式另有 agent-meeting-compiler.txt）；最终 `raw/wiki` 按 subproject 落位（academic→`academic/raw/conferences/`、admin→`admin/raw/meetings/`、business→`business/raw/conferences/`），经 `inbox_finalize.py` 原子落位；`graph.db` 经 `graph_ingest.py`；已匹配的 `projects/学生指导/students/*.md` 与总览在同一 ingest transaction 的图校验后阶段幂等更新。
@@ -108,23 +115,28 @@ python3 .scripts/ingest_meeting.py --resume <txn-id> --verbose
 - **后端模式**：两种后端共享 `meeting-compiler-v3` 的 parser/validator、证据目录、学生候选目录和 typed IR schema，不共享控制循环；v2 会议 IR 与 v1 slots parser 仅兼容在途产物。Agent 后端返回 `prepared + agent-task-v1`，当前宿主 Agent 完整读取 transcript/evidence/候选目录、写入 `agent-meeting-compiler.txt`，再执行 task 的 `resume` 命令；路径中不导入 DSH 或 `llm_structured`。API 后端才经 `run_api_meeting_compiler()` 进入 `dsh.meeting_compiler_agent` 和受控 provider transport/fallback。两端产物都不能直接写 Raw/Wiki/Graph/学生档案，所有落位与投影均由程序校验后执行。
 - **完整交接与未解析角色（shared）**：Agent task 直接携带 META、Wiki frontmatter、共享 `meeting_ir_record_contract()` 完整记录字段及可解析的 `protocol.template`；`meeting_ir.fields/template` 含固定 `protocol_version`，与 validator 共用 `MEETING_IR_RECORD_FIELDS`，META 模板明确为逐行 `key: value`，无需从源码或重试反推格式。骨架只服务语法，Wiki 与 IR 仍须据原文填充并通过原校验。v3 的参会、汇报、待办可用空 person/assignee 与原称呼保留事实；Wiki 标示身份待确认，semantic slots 不输出这些未解析角色。正文优先保留研究问题、关键观察与方法限制，不用来源告警替代研究背景。最终 Raw 目录确定后，除 YAML sources 外，也精确重绑定本事务原路径的正文行号脚注；其他来源与普通文本不替换。
 - **用户身份澄清（shared）**：原来 unresolved 的称呼先经 `ingest_user_assertions.py` 归档用户原话与受管人物页；完整投影修复可传 `--identity-corrections-file`，逐项提供 mention/canonical/label/source/quote。入口验证归档 `#fact-*` 原文、人物页来源、Wiki 引用与角色一致性，保留独立身份来源，不扩大语境别名、不改原始转写；计划与应用共享检查，提交后刷新原事务的内容快照与验证回执，失败回滚。
-- **协议恢复**：Agent 输出缺 section 或校验失败时，原 `agent-task-v1` 带精确 issues 重新进入 `prepared`，继续同一事务与同一输出；API Worker 的 rejected/协议错误才消费有界模型修订，耗尽后保留兼容 `agent_required` handoff。任何恢复都不得新建第二条摄入链。
-- **修订上下文（API-only）**：`ingest_meeting` 将 compiler 的响应全文及结构化诊断按轮次保存在 `temp/inbox-extract/<txn>/compiler-attempt-N.json`（权限 0600）；state/trace 只保留引用、摘要和校验 hash，不把正文写入公共调用日志。下轮由代码读取最近一次同源、同候选上下文的产出，以 assistant 消息原样注入，再附当前校验错误和解析诊断；来源变化不复用旧产出，已引用文件损坏/缺失则暂停。解析成功但 Wiki/MEETING_IR 或确定性投影校验失败也复用该轮完整产出，不退回更早失败版本。
-- **诊断与修复边界（shared/API）**：shared `parse_proposal_detailed` 提供错误阶段、种类及 JSONDecodeError 的行列/字符位置/附近片段，位置相对去空白与标准 JSON fence 后的 PREPROCESS/MEETING_IR；原双返回值 parser 和错误摘要保持兼容。Agent 通过 task issues 获取相同诊断，不进入 API 重试。API 纯 JSON 语法错误要求保留 META/Wiki/MEETING_IR 中未受影响的判断；schema/内容错误按当前 validator 修改受影响部分。PREPROCESS 的 JSON 后直接接 `<<<WIKI>>>`，不添加 `<<</PREPROCESS>>>`；仍返回完整协议、使用原预算和全部提交前校验，不自动吞掉非法尾部。
+- **统一姓名确认入口（shared）**：`repair_meeting_identity.py --prepare-confirmation` 接受用户原话与显式 mention/label/canonical，`meeting_identity_confirmation.py` 机械生成本次事实、人物页、IR、引用及 Wiki 草稿，返回宿主复核 Wiki 的 `agent-task-v1`。`--apply-confirmation` 按原事务归档、修复会议并对账原报告；准备输入绑定哈希，确认锚点按会议事务隔离，续跑复核已有内容回执，只补做未完成阶段。阶段失败保留已提交用户事实并明确返回归档/修复状态；不消费普通 inbox、不改原始转写，不新增模型调用。人物页身份仍需显式匹配；复杂跨条目合并沿用原投影入口。详见 INGEST.md「用户确认会议姓名」。
+- **协议恢复**：Agent 输出缺 section 或校验失败时，原 `agent-task-v1` 带精确 issues 重新进入 `prepared`，继续同一事务与同一输出；API Worker 的 rejected/协议错误才消费有界模型修订，耗尽后保留兼容 `agent_required` handoff。任何恢复都不得新建第二条摄入链。API 初次 `ingest_meeting_compile` 走 INGEST_GENERATION；有同源前次产物和校验错误时，原第二次修订改用 `ingest_meeting_repair`，优先 SEMANTIC_RECOVERY，未配置时继承生成模型。修订调用 retries=0、allow_profile_fallback=false，只尝试选中 profile，不在失败后暗中退回主模型；原编译/修订预算不增加。call_text 的可选 profile fallback 开关默认 true，其他调用方保持原行为。
+- **修订上下文（API-only）**：`ingest_meeting` 将 compiler 的响应全文及结构化诊断按轮次保存在 `temp/inbox-extract/<txn>/compiler-attempt-N.json`（权限 0600）；state/trace 保留引用、校验 hash 及有界 `diagnostic_summary`。摘要仅含解析错误种类、阶段、分段、错误信息、字段 issues 和语法坐标；最多保留 12 条 issue、每条 300 字符，超限显式标记 truncated 并保留原 issue_count，不复制响应全文或附近原文片段。完成后临时目录清理沿用 cleanup_pending/cleanup_error，摘要随事务 state 留存，不把缺失临时文件误认作从未失败。下轮由代码读取最近一次同源、同候选上下文的完整私有产出；完整协议恢复时以 assistant 消息原样注入并附当前错误，记录补丁则只携带待修记录、完整带 evidence ID 的 Raw 与相关契约/学生目录。attempt 分开保留实际 response_text 和程序 assembled_output、repair_request；超时、传输失败、预算耗尽或非法补丁保留完整基线，续跑不把半份补丁当完整协议。来源变化不复用旧产出，已引用文件损坏/缺失则暂停。解析成功但 Wiki/MEETING_IR 或确定性投影校验失败也复用该轮完整产出，不退回更早失败版本。
+- **诊断与修复边界（shared/API）**：shared `parse_proposal_detailed` 提供错误阶段、种类及 JSONDecodeError 的行列/字符位置/附近片段，位置相对去空白与标准 JSON fence 后的 PREPROCESS/MEETING_IR；PREPROCESS 的 schema 拒绝条件也返回记录/字段级 issues，涵盖无效纠错、重复原串、字段类型与身份状态，不回显来源文本值。原 bool validator、双返回值 parser 与通用错误摘要接口保持兼容。格式合法的 original == replacement 现在可通过 schema；应用时仍须原文精确命中，再从实际替换映射跳过，原记录保留在 compiler_transcript_replacements。无变化记录不参与实际替换的重叠判定；重复原串、非法格式、未命中及实际替换冲突仍拒绝。Agent 通过 task issues 获取相同诊断，不进入 API 重试。shared `meeting_compiler_repair.inspect_output` 对可解析 v3 汇总独立的 schema、原文替换、证据/术语与学生目录问题；错误行不阻止其他合法行的术语检查，旧协议与语法错误保留原恢复路径。API 纯 JSON 语法错误要求保留 META/Wiki/MEETING_IR 中未受影响的判断，返回完整协议；PREPROCESS 的 JSON 后直接接 `<<<WIKI>>>`，不添加 `<<</PREPROCESS>>>`，不自动吞掉非法尾部。
+- **记录级修复（shared/API）**：仅当全部问题均可定位到不超过 16 条具体 IR 记录时，API 在原有修订预算中返回 `meeting-ir-row-repair-v1` 补丁。程序绑定完整旧输出及每条记录的 SHA-256，补丁须恰好覆盖指定记录，拒绝错 hash、遗漏、重复及额外目标；合并保留 META/PREPROCESS/Wiki 前缀逐字不变及未点名 IR 值，重新走原校验。删除须给理由并有程序生成的 `allow_remove=true`，只允许可选关系和无已有学生档案目标的 `person_updates` 投影；缺目录/缺身份、已有学生 key/人物页（兼容 .md）/姓名任一精确匹配均不能以删除规避更正，核心决策/任务等不可删除。未建学生指导档案不等于人物身份未关联，不自动新建档案；原文与会议正文保持，旧提议及删除理由留存，理由不成为事实。首次编译不增加调用，修复失败不新增循环；Agent 只获取共享诊断，不回落 API。这些机械校验不能证明全文语义正确。
 - **日期与 ID**：文件名显式 `YYYY-MM-DD` 或 `YYYYMMDD` 时先验证日历合法性，再保留该年份并按其分区；年份前缀不得误读为 `MMDD`。只有 `MMDD` 或无有效日期时才用摄入年推断，并在 state/Wiki frontmatter 写 `date_inferred: true`。Meeting Compiler META 的非空 title 是最终标题依据，提交前据此重算 meeting-id、Raw/Wiki 路径和 `sources`，避免初始 fallback 标题成为 canonical ID。
 - **会议去重**：只有公共 Raw 指纹索引中的二进制 SHA-256 精确命中可直接返回 `duplicate_found`。同日、同标题、文件名分段后缀或既有 Raw/Wiki 路径都不是来源身份；不同字节的分段纪要必须继续进入 Meeting Compiler，并由最终标题生成独立且可避让的 meeting-id，不能因批处理顺序丢弃后段。
 - **子图健康性**（委托 `ingest_common.py`）：Wiki、MEETING_IR、投影一致性或 locator 覆盖硬错误先带精确错误回同一个 Meeting Compiler 做至多一次统一修订；仍有可唯一定位的 semantic 硬错误才进入 bounded semantic recovery，否则显式 handoff。typed Meeting Compiler 核心语义边要求 100% Wiki section locator 与精确 Raw 行脚注覆盖；固定“新节点比例”不作硬门。`bare_abbreviation`/`descriptive_phrase` 为非阻断 warning；`duplicate_line` 由程序去重；其他阻断 warning 整批最多调用一次带缓存的 `semantic-patch-v1` Worker。落位前 `validate_before_commit` 全量复验。
 - **META 边界**（委托 `ingest_common.py`）：会议纪要仍由 Meeting Compiler 输出 `<<<META>>>`，程序与确定性推导值交叉校验。通用文档只输出 `<<<WIKI>>>` 与 `<<<SLOTS>>>`，来源日期与 document ID 由程序裁决；论文 title/authors/date/venue/type、paper-id 与路径只消费程序证据和 locked bibliography，旧论文事务 META 仅记 `legacy_meta_audit`。
 - **会议 IR 与节点边界**：typed section 分为参会者、议题、汇报、决策、待办、扩展关系与 `person_updates`，每项引用一个或多个 `sNNNN` evidence ID。`decisions` 只保留讨论结束时仍有效的最终决定；同一条不得同时陈述已被否定的提案和后续纠正。程序据此在 `## Content` 内生成 `### 会议导航`、Raw `#Lx` 脚注和 semantic slots；`person_updates` 另幂等投影到已有学生档案，不进 Graph。未匹配人物不自动建档，出席、评价、隐私和推测内容不进学生档案；未解析会议实体以 `meeting_entity_unresolved` 进入质量告警。决策和待办的 Graph 作用域规则不变。
-- **已完成会议修复**：身份错配或 IR/Wiki 投影冲突统一走 `repair_meeting_identity.py`。投影修复输入必须位于 `temp/meeting-repair/`，提供 Wiki draft 和完整 MEETING_IR，或精确 `meeting-ir-repair-patch-v1`；入口先验证 evidence、Wiki/IR 一致性与回滚式 Graph plan，`--apply` 后备份并更新 Wiki、IR、entity resolution、Knowledge IR、Graph plan、Graph 与学生投影，最终运行 `ingest_check --graph`，任一步失败恢复原状态。
+- **角色与未知责任人（shared）**：记录契约明确区分身份匹配、出席、汇报与执行责任，API prompt 和 Agent manifest 共用这些字段含义。被提及或被安排会后任务不单独证明参会，点名无回应不证明缺席；自动会议助手的解释/推测保留来源归属。v3 task 在动作明确但执行者未明确时允许 assignee/assignee_label 同为空，Wiki 显示“责任人未明确”并保留动作与证据，semantic 不生成虚构责任边；已知原称呼但身份未关联仍只空 assignee。此兼容扩展不改变其他记录必填字段，不新增语义审查、模型轮次或关键词角色判定。
+- **逐人责任与派生显示（shared）**：每条 task 只表示一位执行者，assignee 与 assignee_label 必须指同一人，已匹配姓名复用对应候选标签。原文明示共同执行时逐人记录，复用动作和证据、在 text 中保留协作关系；不按标点拆名或把协作对象自动判为负责人。API prompt 与独立 Agent manifest 共用 WIKI_CONTENT_CONTRACT：正文负责主题、解释、条件和争议，完整清单、人物链接及汇总条数由 IR 派生。会议导航中的“已提取记录”统计参会、汇报及逐人待办的记录条数，不宣称是实际总人数、独立任务数或完整覆盖；不改变原段落标题、证据或正文。现有字段与 validator 保持兼容，不新增多人姓名硬判规则。
+- **关系与叙事边界（shared）**：record contract 的 unresolved_identity 留空说明仅出现在支持该字段的 attendees/reports/tasks，不向 relations 等必填记录广播。扩展关系连接已确定概念或已关联人物，重要但身份未知的关系保留为 Wiki 原称呼、归属及 Raw 引用，不猜端点或自动删除非法关系。WIKI_CONTENT_CONTRACT 同时要求连接前述质疑/方案与后续澄清、更正、撤回，保留仍未解决的分歧；后续自述和助手评论保留来源，不能仅凭出现较晚升级为已证实结论。两端共用这些含义，不增加新 schema 或全文审查轮次。
+- **已完成会议修复**：身份错配或 IR/Wiki 投影冲突统一走 `repair_meeting_identity.py`。投影修复输入必须位于 `temp/meeting-repair/`，提供 Wiki draft 和完整 MEETING_IR，或精确 `meeting-ir-repair-patch-v1`；入口先验证 evidence、Wiki/IR 一致性与回滚式 Graph plan，`--apply` 后备份并更新 Wiki、IR、entity resolution、Knowledge IR、Graph plan、Graph 与学生投影，最终运行 `ingest_check --graph`，任一步失败恢复原状态。对于旧 compiler 将多个姓名写法合并为 `甲/乙` 的待办，仅当整串不在原文且每个成员均逐字存在时允许按成员核验；归档的用户确认必须明确包含完整合并串及确认姓名。重复、重叠或缺失成员拒绝，逐个原文写法保存解析结果，不猜全局别名。
 - **来源绑定回归**：`python3 .scripts/test_ingest_meeting.py` 覆盖 Agent/API 各 9 种 sources 草稿格式、META 标题引起的目录重算、正文不变及错误来源拒绝；组合 `python3 dsh/test_meeting_compiler_agent.py` 和 `python3 .scripts/test_ingest_pipeline.py` 验证协议与共享调度。历史已落盘错链须先核对真实 Raw，只修正 Wiki 来源和对应图导航，经过原图写入/归并入口并验证，不能为消除告警改 Raw 或重生成无关语义。
 - **不要**：把预处理、Wiki 和 MEETING_IR 拆给不同语义 Worker；让模型分别维护 Wiki 与 Graph 两份事实集合；让 agent 全程监控；让 LLM 单独列关键词。
 
 ### 1.1d `.scripts/ingest_document.py`（通用文档摄入：academic/admin/teaching/business）
 
 - **关键发现入口（shared）**：Agent 的合并任务和独立语义任务均声明 `INGEST.md`「核心导航判据」输入；API 的 Wiki、合并、独立语义 prompt 从同一节读取原则。语义执行者按文档目的选择核心事项/决策/对象，不按词频凑主题，不以相关性充当别名身份；程序不模拟重要性判断，不增加模型调用。
-- **旧 Excel 证据桥修复（Agent 控制、shared 内核）**：`INGEST_BACKEND=agent python3 .scripts/ingest_document.py --repair-companion --file <已有公共域 Raw.xls|Raw.xlsx> --wiki-path <已有同域 Wiki.md> --subproject <domain>`。仅处理原件已在 Wiki `sources` 中、companion 和 sidecar 均缺失的情况；不经重复摄入创建第二页，不覆盖旧 Raw，不隐式调用 API。返回 `agent-task-v1`，宿主读取声明的忠实提取和旧页，在指定 `wiki.md` 只增加精确 Raw 脚注，再运行任务中的 `--resume`。
-- **修复提交约束**：程序重新提取并校验原件、暂存产物和双哈希绑定；Wiki 只允许增加脚注，旧事实、sources、标题、已有脚注及引用全部保留，`updated` 由程序写入。复用 v2 manifest/finalizer，哈希守卫原件和旧 Wiki；`ingest_check`、日志或回执失败时撤销本次新增 Raw 并恢复 Wiki/日志。正文语义不变，故不重建 Graph；completed resume 核对产物后幂等返回回执。需要事实修正或既有 companion 重建时不使用这一窄入口。
+- **旧 Excel/Word 证据桥修复（Agent 控制、shared 内核）**：`INGEST_BACKEND=agent python3 .scripts/ingest_document.py --repair-companion --file <已有公共域 Raw.xls|Raw.xlsx|Raw.doc|Raw.docx> --wiki-path <已有同域 Wiki.md> --subproject <domain>`。仅处理原件已在 Wiki `sources` 中、companion 和 sidecar 均缺失的情况；不经重复摄入创建第二页，不覆盖旧 Raw，不隐式调用 API。返回 `agent-task-v1`，宿主读取声明的忠实提取和旧页，在指定 `wiki.md` 只增加精确 Raw 脚注，再运行任务中的 `--resume`。
+- **修复提交约束**：程序经同一格式的既有提取器重新提取并校验原件、暂存产物和双哈希绑定；Word沿用textutil并保留版式/嵌入媒体限制，Excel沿用表格提取器；Wiki 只允许增加脚注，旧事实、sources、标题、已有脚注及引用全部保留，`updated` 由程序写入。复用 v2 manifest/finalizer，哈希守卫原件和旧 Wiki；`ingest_check`、日志或回执失败时撤销本次新增 Raw 并恢复 Wiki/日志。正文语义不变，故不重建 Graph；completed resume 核对产物后幂等返回回执。需要事实修正或既有 companion 重建时不使用这一窄入口。
 
 - **落位状态持久化（shared）**：共享 pipeline 在语义校验通过后先持久化 `finalize`，再调用 Raw/Wiki 原子落位；后续 `update_graph` 保存必须与已持久化的前置状态一致，避免落位成功后状态回执失配、resume 重复落位。
 
@@ -155,12 +167,16 @@ python3 .scripts/ingest_document.py --resume <txn-id> --verbose
 python3 .scripts/ingest_document.py --file inbox/<file> --subproject admin
 ```
 
-- **流程**：3.1 dedup → 3.2 preprocess（textutil/pandoc 提取）→ 短文档 3.3 单次受限 Worker 生成 wiki+slots（长文档仍为 3.3a wiki → 3.4 校验 → 3.3b slots）→ 程序编译 frontmatter/Content/Sources → 3.4/3.6 分别校验 → [语义硬错误最多一次定向 slots 重写] → [3.6b 局部修复 warning] → 落位 → graph snapshot → 3.7 update_graph → 3.8 validate_graph → 3.9 finalize_tail（+清理 inbox 源至回收站）
+- **流程**：3.1 dedup → 3.2 preprocess（textutil/pandoc 提取）→ 短文档 3.3 单次受限 Worker 生成 wiki+slots（长文档由 long_document_ingest 完整分窗、章节评审与多页编译）→ 程序编译 frontmatter/Content/Sources → 3.4/3.6 分别校验 → [语义硬错误最多一次定向 slots 重写] → [3.6b 局部修复 warning] → 落位 → graph snapshot → 3.7 update_graph → 3.8 validate_graph → 3.9 finalize_tail（+清理 inbox 源至回收站）
 - **通用 PDF 提取**：文档解析器未产出文本时，只有每一页都有足量原生文本层才用 PyMuPDF 本地回退；扫描页或部分空页仍保持提取失败，不把不完整文本当作完整来源。原 PDF 与生成的 Markdown companion 继续由同一事务归档。
 - **驱动器**：9 步调度循环、状态机、修复循环、resume 安全网委托 `ingest_pipeline.py`（`run_pipeline(state, DOCUMENT_SPEC, progress)`）；本脚本只声明 spec + provider step 函数。
-- **后端模式**：`INGEST_BACKEND=agent` 返回 `prepared + agent-task-v1`，当前宿主 Agent 读取事务内 `doc.md` 并写 temp 产物；任务只携带 locator、输出协议、issues 和后续命令，不包装 prompt 或 DSH loop。`INGEST_BACKEND=api` 时，正文不超过 30,000 字符的文档由 `build_doc_wiki_slots_prompt` 一次生成 wiki+候选语义槽，更长文档才分两次；长文先对完整 `doc.md` 绑定原始 `RAW#Lx` 再缩减，禁止裁剪后从 L1 重新编号。两端复用同一 parser、schema 和 validator。
+- **后端模式**：`INGEST_BACKEND=agent` 返回 `prepared + agent-task-v1`，宿主读取指定原文或窗口并写 temp 产物；不包装 DSH loop。普通短文档 API 仍由 `build_doc_wiki_slots_prompt` 一次生成 wiki+slots。达到规划器现有 8,000 字符阈值且有至少两个实质章节，或超过 30,000 字符的通用长文，转入 `long_document_ingest`；标题数单独只作发现信号，短文保留全文生成，已有长文事务沿原路径恢复：全覆盖窗口 → 源绑定证据卡 → 有界合成 → 总览及可选章节；两端共享 parser/schema/validator，控制循环分离。
 - **Wiki 生成契约（shared）**：`document_wiki_generation_rules` 单一提供域合法 status 枚举、来源语义选择规则及正文直接 RAW handle 引用规则；Agent task 的 `wiki.status`/`wiki.evidence` 和 API 单独/合并 prompt 读取同一规则。拟修订且未确认生效的材料按草稿标为 `draft`，不通过文件名特判自动改写；事实段落、列表项及表格记录直接使用原文物理行号，不自行生成 Sources 或脚注定义。编译器与证据 validator 保持原闸门。
-- **弱模型成本上限**（2026-09-01）：API wiki 机械字段由 `normalize_document_wiki` 确定性编译；Agent/API 共用单遍完整 handle callback（有效 handle 的单反引号包装也会移除，保证脚注正常渲染），`L13` 与 `L136` 等前缀共存时不得逐行号替换。API 首次校验失败最多再做 1 次全文重写，语义槽硬错误最多定向重写 1 次；仍失败才进入兼容 `agent_required`。Agent 校验失败更新原 task issues，不消费模型重试预算。
+- **弱模型成本上限**（2026-09-01）：API wiki 机械字段由 `normalize_document_wiki` 确定性编译；Agent/API 共用单遍完整 handle callback（有效 handle 的单反引号包装也会移除，保证脚注正常渲染），`L13` 与 `L136` 等前缀共存时不得逐行号替换。API 首次 Wiki 校验失败最多消费 1 次 wiki_revision：普通短文档的可定位脚注错误先用 `wiki_patch` 局部补丁，原 validator 通过后保留正文和 slots；不适用才沿用全文重写，已尝试补丁但失败不追加重写。长文、会议和正文/结构错误不进入该引用 Worker。语义槽硬错误最多定向重写 1 次；仍失败才进入兼容 `agent_required`。Agent 校验失败更新原 task issues，不消费模型重试预算。
+- **内容修订（API）**：普通文档和论文已有 Wiki/语义重写在修订计数非零且有实际校验错误时使用 `ingest_content_repair`，优先完整 SEMANTIC_RECOVERY，未配置则选 INGEST_GENERATION/primary；仅调用选中 profile 一次（retries=0、无 client 恢复、无隐式 profile 回退），不增加阶段预算。协议缺段错误必须写入 wiki_errors 后再重写。修订携带可用旧候选；普通文档语义修订另提供原文证据，缺 doc.md 即停止；论文仍基于原 Wiki 证据与旧语义槽。普通文档 slots 明确闭标记且仅输出协议内容。首次生成、局部 Wiki 引用补丁和受限 semantic specialist 继续走各自入口；Agent 路径不调用 API。语义校验通过不能替代 Wiki/全文质量验收。
+- **论文合并输出协议恢复（API）**：首次调用成功但缺段/空段导致 workspace parser 拒绝，且书目 decision 已锁定为 clean/corrected 时，消费原有一次 `wiki_revision` 调用 `ingest_content_repair`；不新增预算，不对每篇全文复核。调用前保存预算、初次失败产物和原文/PDF/候选目录/骨架/草稿哈希；返回后复验哈希，程序回填锁定书目，再交原 parser、书目物化及 Wiki/语义校验。初次 API trace 与失败验证历史保留，修订原始响应单独归档；预算耗尽、未锁定或歧义书目、传输失败、输入漂移及磁盘错误不自动再调用，仍交付具体失败原因。该修订消费后不再获得额外 Wiki 全文修订。
+- **分阶段文档恢复（API）**：long_document_ingest 每单元最多两次生成；首次 INGEST_GENERATION，第二次 ingest_long_document_repair 复用 SEMANTIC_RECOVERY，携带失败候选和完整校验错误，不隐式换模型。client 失败不在外层重试，耗尽跨 resume 保持；Agent 不进此控制循环。note validator 汇总字段/长度/逐字证据/缺失引用行，不让额外字段遮蔽证据错误；通过标准不放宽，已验证窗口缓存复用。
+- **Wiki 补丁边界（API）**：`ingest_wiki_repair` 优先完整 `WIKI_RECOVERY_API_BASE/API_KEY/MODEL`，未配置沿用 `INGEST_GENERATION`/主模型；完整专用配置失败不隐式退回其他模型。文档/论文共享纯 `wiki_patch.py` 的 hash-bound `paper-wiki-patch-v1` 兼容协议。文档仅改已定位脚注定义、地址限于提供的原文行；源和 Wiki 调用期间变化则拒绝写回，补丁复验失败恢复原草稿。保留一次修订预算和原提交闸门，Agent 不调用此 API hook。
 - **成本证据**：`temp/llm-events/YYYY-MM-DD.jsonl` 的 `execution-event-v1` 是唯一调用计数源；每次真实 HTTP 请求各写一条 `llm_api_call`，以 `call_id` 关联恢复尝试，并记录事务、模型、延迟、provider usage、输入/输出 hash 与长度，不保存正文。
 - **子图健康性**（委托 `ingest_common.py`）：与论文/会议一致——硬错误早停保留 wiki；非阻断 warning 不调用 LLM，机械重复零调用清理，其余阻断 warning 至多一次缓存 Worker；落位前 `validate_before_commit` 复验。
 - **sources 回填**：文档 raw_dir 依赖 LLM 输出的 page_type（鸡生蛋），prompt 不传真实路径；`step_write_wiki` 解析 page_type 算出 raw_dir 后回填 frontmatter sources（消除占位路径），`validate_wiki` 拒绝 `memory://`。
@@ -171,6 +187,8 @@ python3 .scripts/ingest_document.py --file inbox/<file> --subproject admin
 - **来源日期**：Agent/API 共用 `extract_admin_date`，预处理传入原始 `source` 路径而非仅 basename。`date` 依次采用文件名日期、正文明确标注的整理/编制/成文/签发/发布/更新日期、`inbox/` 内由近到远的子文件夹日期；文件名与目录名支持 `2026.09.06`、`2026-9-6`、`2026_09_06`、`20260906`、`2026年9月6日`，必须是合法完整日期。排除 inbox 外祖先目录与文件时间戳，页面 ID 使用同一解析结果。嵌套来源在暂存区生成 `<原文件名>.source.json`（`document-source-context-v1`），保存原始 inbox 相对路径、文件名和子文件夹名，经同一 manifest 随原件受管落位 Raw。可用 `--file 'inbox/2026.09.06/新闻稿.docx'` 摄入嵌套文件；本规则不改变 inbox 默认顶层扫描范围。`conference-summary` 的正文会议日期只作事件事实；无来源日期时写 `date: null` + `date_status: unknown`，`created/updated` 记录摄入日，ID 使用 `undated-<slug>`。LLM 不裁决来源日期，已完成事务不会自动迁移。
 - **正文日期兜底与纠错（shared）**：普通非会议文档只接受独立日期行，不将项目范围、会议时间或叙述中的任意日期作为来源日期。独立中文年月行保留 `YYYY-MM`，空白日不补造。既有页面局部纠错保留 Raw、页面 ID 与历史事务，修正 Wiki 日期后经 `graph_ingest.py ingest --metadata-only --validate-page` 同步节点属性，再校验、重建派生目录并记录日志；页面路径日期前缀不作版本证据。
 - **来源与事实约束**：图片使用 ocr 且不自动 high；非图片 `source_kind=meeting` 使用 speech-recognition/medium，PDF/DOC/DOCX 保留正式文档默认 official-doc/high，其余普通文本为 discussion/medium。`department` 仅在 Raw 逐字出现完整部门名称时保留；`负责人` 关系还须在同一原文行出现“负责人/负责”等职责措辞，讲话、主讲或发言不能代替职责证据。
+- **职责证据修复（shared）**：文档职责检查及受限恢复的唯一行定位共用三元组 parser，整行尖括号/列表包装不当作姓名；原文姓名、职务称谓仍精确匹配，不自动删括号或合并近似实体。同一行明确的“某人是某事项的责任人”纳入机械支持，否定/拟任/疑问句不据此接受。API 合并/独立语义 prompt 与 Agent 协议共用职责规则：主体保留具体事项范围，不将局部职责扩为整个文档/机构负责人，也不改换谓词绕过检查。validator 只检查有限显式句式，不宣称完成关系语义裁决。
+- **称谓与职责错误分流（shared）**：负责人客体先检查是否在原文逐字出现（仅忽略空白），不出现时报“负责人称谓未在原文逐字出现”，存在但缺职责证据仍报原职责错误。前者交付给已有 EV 内容修订并随同原文核对，shared issues 标为 missing_responsibility_name/object，不进入只改谓词的 specialist；后者仍可按唯一行进入原受限恢复。没有自动模糊匹配、名称替换、额外状态或追加预算。
 - **academic 分类闸门**：`academic` 非论文只接受 `editorial|academic-reference|conference-summary`。统一入口对专题导言/特邀编辑/本期专题等强信号自动给出 `editorial`；文件名或正文首个 H1 同时含会议实体词与信息整理、记录、总结、资料汇总、议程、通知、安排等事务记录词时自动给出 `conference-summary`。单文件 `--document-type` 显式选择通用文档分流并在分类审计保留 `program_file_type`；其余返回 `classification_required`，不建立事务、不预处理、不写 Raw/Wiki/Graph，也不回退到 admin。Raw/Wiki 分别映射：`editorial` → `raw/works/editorials` + `wiki/editorials`；`academic-reference` → `raw/reference-documents` + `wiki/references`；`conference-summary` → `raw/conferences` + `wiki/conferences`。`conference-summary` 的短文合并 prompt 与长文 slots prompt 都用“本会议”作为页面主体代词，与下游 meeting profile 一致。
 - **域配置**（`DOMAIN_CONFIG`）：普通域使用 `type_to_subdir`；academic 使用独立 `raw_type_to_subdir`/`wiki_type_to_subdir`，其余均有 `page_types`/`kw_predicates`/`nav_predicates`/`extra_frontmatter`/`subject_pronoun`/`domain_name`。
   - admin: 代词「本文件」，kw 谓词 涉及/讨论/形成决策/推动/申请事项/适用对象
@@ -179,7 +197,7 @@ python3 .scripts/ingest_document.py --file inbox/<file> --subproject admin
 - **语义槽**：统一三元组格式，关键词由代码从三元组提取（kw 谓词的 object）。hub 涌现机制与会议纪要一致（精确→embedding→catch-all）。
 - **不要**：让 agent 手动拆步或全程监控；对学术论文 PDF 使用（走 `ingest_paper.py`）。
 
-- **PPTX**：复用 `.scripts/pptx_document.py` 的 shared 原生页序/表格/备注提取与 `visual_qa` 本地渲染；Agent/API 均使用独立 `pptx_visual` API 内容识读；`--allow-remote-ppt` 显式授权，未完成交接纯文字 `pptx_api_action`，不回落宿主看图、不切换语义后端。Wiki ID 使用来源文件名而非提取器生成的通用标题；最终原件、companion、source.json 同事务落位并逐项验哈希；细则见 INGEST「演示文稿（PPTX）」。
+- **PPTX**：`pptx_document.prepare(render=False)`提取原生页序/表格/独立备注；`pptx_intake`提供源绑定的逐页native/visual判别与少量模板候选契约。Agent完成纯文字任务，API仅在自身adapter调用一次文本规划；主要信息在图片或复杂图形时才调用独立视觉API，目标是主题/图意导航。全native无需渲染；选中页缺授权/配置或失败交接纯文字`pptx_api_action`，不看宿主页图、不切换语义后端。新source-v3保存真实判别及选页回执，旧全页回执保留兼容；finalize重验原件/companion/sidecar及计划哈希。来源校验完成后独立调用模板提取、分类候选和原子收藏，失败只警告；同一计划提供与既有库比较的用途、新增价值和明确profile。Wiki ID仍使用来源文件名；细则见INGEST、SLIDE_LIBRARY。
 
 ### 1.1a `.scripts/ingest_inbox.py`（统一摄入入口）
 
@@ -211,6 +229,7 @@ python3 .scripts/ingest_inbox.py --run --subproject admin     # 指定 meeting/d
 - **快速终止与终态隔离**（2026-09-05）：全部文件为 `classification_required`/失败/精确重复/`prepared` 时不跑全库缩写、人物、Hub 收尾，直接返回紧凑 JSON。至少一个文件真正 completed 后才运行 `run_post_ingest_maintenance()`；紧凑 JSON 保留显式 `file_status` 与独立 `maintenance.status`。直接 `--resume` 成功走同一入口；普通待处理文件或非空 `facts-pending.md` 存在时 maintenance 延后。收尾与 inbox 扫描共用 `inbox_source_policy` 排除保留原件，不把它们计作待处理文件或为完成维护而移动原件。
 - **维护积压可见性**：`compact_maintenance()` 保留人物 `pending_total` 与有界 `auto_built` 计数（`created/skipped_existing/skipped_conflict/remaining`），以及 Hub `backlog_count/split_backlog_count`；候选和详情仍只留在完整报告。人物当前待审以自动建页后的 `remaining` 为准；Hub backlog 是未达门槛的观察计数，待审分裂以达标候选及 `actions` 为准，`no_action` 不报告为待执行分裂。维护 `completed` 不代表观察候选清零；用户明确检查时据 `split-plan` 说明 `no_split` 原因，不降低闸或强拆。历史摘要缺项通过已有 `--reconcile-maintenance-report` 受管刷新，不重新摄入、不改 Raw/Graph、不新增终态或模型调用。
 - **用户申明事实**：非空 `facts-pending.md` 固定分类为 `user-assertions`；`--run` 调用 `ingest_user_assertions.py --prepare`，返回绑定 pending/Raw 哈希、manifest、proposal 输出与 commit 命令的 `prepared + agent-task-v1`。当前 Agent 只填写固定 schema proposal；受管 apply 在副本图上增量编译本批关系，保留目标页既有语义边，再统一提交 Raw/Wiki/Graph、逐页校验并最后清理 pending，失败恢复全部事务前状态。API DSH 可调用同一个受管 apply，但不直接写事实层。
+- **用户事实前置检查（shared）**：`ingest_check.check_frontmatter` 为前置与最终检查复用的纯函数；`ingest_user_assertions` 在 Raw/Graph 操作前核对必填字段、枚举、合法日期与生命周期。支持普通 inbox 及受管会议修复 bundle 内的 facts-pending；manifest 给出 Wiki 字段/章节和逐事实关系覆盖契约。原最终检查与补偿回滚保留，不增加全库扫描或模型审查。
 - **精确重复清理**：二进制指纹命中后再次确认目标位于受管 `raw/`、源位于 `inbox/`，并复核双方 SHA-256；一致才写 `temp/inbox-duplicate-receipts/` 并调用 `trash_util.trash_path()` 可恢复清理。路径或哈希变化返回真实失败，不自动删除。
 - **Hub 路由回执闭环**：低 margin/特异性不足产生的 route-review 经 `hub_semantics.py route-apply --agent-confirmed --transaction-id ...` 落地后，事务中的 `hub_scope_route_current=resolved/agent_confirmed_override` 是完成凭据；命令同时消费匹配的 route-review 并同步 maintenance 回执与摄入报告，无其他待审动作时 maintenance 转为 `completed`。后续 maintenance 重算跳过该论文，不重复生成同一 route-review。
 - **全 PDF 批量捷径**（2026-08-24）：`--run` 扫描到多个文件且全部为 paper 时，自动调 `ingest_paper.py --inbox` 两阶段批量入口；quiet prepare 有界并发（上限2），graph commit 与 verbose 模式保持串行。Agent 直接执行命令，API 可经 DSH tool；单篇或混合类型按各自 adapter 逐文件分发。
@@ -220,6 +239,7 @@ python3 .scripts/ingest_inbox.py --run --subproject admin     # 指定 meeting/d
 - **多文档摄入计划**（2026-08-22）：多文件时 `_plan_ingest_order()` 将含版本关键词（盖章/扫描/补充/v2/版本/修订/签字/正式版）的文件排到主文档之后，确保先摄入原文再摄入版本/补充件。重排事件写入当前 backend 的 session log，dry-run 时仍输出关联提示。
 - **摄入报告**（2026-09-05）：`--run` 结束后写 `cross-domain/ingest-reports/YYYYMMDD-HHMMSS.json`，记录 timestamp、backend、对应 Agent/DSH log、摄入计划、完整底层输出和逐文件状态，并分别统计 `completed/duplicates/awaiting_agent/pending/failed/skipped`。`prepared` 与兼容 `agent_required` 都不算失败，纯重复批次终态为 `duplicate_found`。报告与 maintenance 回执只供复盘，不是事实源。
 - **失败恢复纪律**：紧凑输出失败时先读 `report_path`；统一 inbox 分发前按精确 source path、非空 SHA-256、pipeline owner 与已锁定 backend 查找在途事务，唯一匹配时恢复原事务，多条匹配时 fail closed，禁止任意选择或新建第三条链。completed/duplicate 事务可受审计地 supersede 同源同哈希且未提交的 `extract`/review 事务，不删除历史状态。Graph 失败记录 `failure_signature` 与 Graph/Wiki/semantic 上下文；上下文未变化时 plain resume 返回 `retryable=false`。DSH 优先采用结构化 failure domain，代码/事务缺陷标为 `code_defect`，不得因诊断文本中偶然出现 graph 字样误报 `graph_failed`。DSH 只约束 API tool action，API transport recovery 只由 `llm_structured` 的 typed budget 处理；Agent 按 task issues 自主修正后重走同一 validator。
+- **结果引用归属（shared）**：inbox_state.output_payload 对普通事务继续返回默认 state_ref/runtime_status_ref；受信入口 adapter 可显式指定实际引用，或设为 null 抑制不适用的默认地址。独立暂存计划通过 artifacts 和 next_actions 暴露真实位置及恢复命令，不因此新增持久状态或通用 resume 协议。
 - **低频运行状态**：事务每次持久化时覆盖写不足 1 KB 的 `temp/inbox-state/<txn>.status.md`，`ingest-result-v1` 返回 `runtime_status_ref`。主 Agent 对 `running` 最快每 60 秒且只在长命令 yield 后检查一次，不读完整日志；`attention` 或非零退出时立即读取一次并按 locator 定向诊断，`done` 停止轮询。MinerU 等子流程仅把最终需要行动的失败提升为 attention，已自动恢复的瞬时事件不制造轮询噪声。
 - **不要**：手动判断文件类型或逐个调用 `ingest_paper/meeting/document.py`——让 `ingest_inbox.py` 自动分流。
 
@@ -384,7 +404,8 @@ create/revise 与实际写入后的恢复机制保持，无新增模型调用。
 包内 Question 候选只读复用，更新仍走 Frontier，无逐篇四类配额或额外审核调用。
 候选查询从来源标题/章节主题构造；focus 指导语义任务并优先选择来源内命中片段及邻近上下文，
 沿用预算、保留开头及正式条件。完整章节标题匹配保留词序和重复词，分号/换行分隔的请求分别匹配，
-避免共享词语被检索词去重后漏掉后一个标题；仍最多两个优先命中，实际覆盖以packet为准。
+避免共享词语被检索词去重后漏掉后一个标题。v17让所有明确标题命中在原预算内先于邻域尝试入包，
+不足两片时才用普通词汇命中补到两片；实际覆盖以packet为准，不保证每个章节或相邻条件齐全。
 focus 不作为旧 KU 的召回词。先用同源/主题匹配筛选，
 再加载 Statement 旧依据。Question 保留完整问题和状态，不加载本次不能更新的旧依据。
 名称按完整ASCII连字符复合词匹配：LLM不单独命中EM-LLM；完整名称、独立缩写、中文相邻名称和
@@ -393,7 +414,7 @@ v16补齐RAGTruth式大写前缀和Stop-RAG式连字符缩写名称；按完整�
 候选标题仍按来源大小写匹配。有已确认focus名称时，仅名称路径的跨来源准入使用这些名称，
 没有时回退全部来源名称；candidate_retrieval.admission_names记录实际集合。查询仍只取实际来源词，
 保持两路/20合并/5候选上限，同源/主题与定向路径独立。字面匹配不解释否定或意图，不承诺背景完整召回。
-v16参与普通及定向新任务缓存；定向包语义保持，旧KJ任务可按ID恢复，不自动重跑生产任务。
+v17参与普通及定向新任务缓存；定向包语义保持，旧KJ任务可按ID恢复，不自动重跑生产任务。
 这只是词汇导航优化，不裁决身份，跨语言或改名漏召仍可能存在。
 已定位的维护任务可成对传 `--target KU-ID --source-locator '<当前所选解析>#L起-L止'`，
 最多五段；prepare/run 共享实现。跳过自动候选/巡览，完整提供目标、全部旧依据与指定新依据，
@@ -446,12 +467,11 @@ python3 .scripts/inbox_finalize.py --paper-id <id> --raw-dir <最终raw目录> -
 
 - **API 兼容接管**：`agent_required` 可由首次校验失败直接产生，不等于自动恢复耗尽；单项/batch reason 优先具体错误，无错误时只报告等待宿主复核或修正。论文宿主先经 `--agent-workspace <txn>` 获取结构化 task，摘要读取 issues/inputs/outputs/commands，再定向取证并执行原 check/commit，沿统一入口 resume 完成维护。
 
-- **局部引用修正**：Wiki 物化调用 `wiki_locator.normalize_raw_footnotes(..., reuse_inline=True)`，只将正文中与已定义 Raw 行脚注完全相同的裸地址转成既有引用；不改变事实、不猜地址、不增加模型调用。修正后仍走原 Wiki/locator/semantic validator。
 - **批次恢复身份**：`ingest_inbox._map_paper_batch_results` 在所有状态保留 source、transaction_id、Raw/Wiki 地址和 backend；graph_ready 的直接 resume 应关联原多项报告，不另起单篇维护来替代整批验收。
 
-- **quiet 子进程输出**：shared `run_tracked` 的 stdout 走现有 progress 通道，quiet 写原事务日志，verbose 保持展示；stdout 返回值与完整 JSON 不裁剪，stderr 告警始终可见。避免大型 Graph 报告绕过 quiet 输出控制；失败仍可从原日志定位，不压制 LINT。
+- **quiet 子进程输出**：shared `run_tracked` 经 progress 通道输出：quiet 写原事务日志，verbose 展示。返回值与完整 JSON 不裁剪，stderr/LINT 告警保留；大型 Graph 报告不绕过 quiet，失败查原日志。
 
-- **何时调用**：inbox 下的学术论文 PDF（`.pdf`）。这是 inbox 学术论文的**首选入口**——代码端到端托管全流程，agent 不手动拆步、不全程监控。已归档 Raw 的整篇编译由 `re_ingest.py` 负责；此脚本的 `--raw` 仅作兼容转交。局部 Wiki 修订走 ingest update；非学术 PDF 不用此脚本。
+- **何时调用**：inbox 学术论文 PDF 的首选受管入口，Agent 不手动拆步或全程监控。归档 Raw 整篇编译用 `re_ingest.py`；此处 `--raw` 仅兼容转交，局部 Wiki 修改走 ingest update。非学术 PDF 不用此入口。
 - **写入**：`temp/inbox-extract/<txn>/`（paper.pdf、paper.md、paper.pdf.source.json、manifest、语义槽、wiki 草稿及提取 sidecar）；`paper.pdf.source.json` 用 `raw-companion-v1` 绑定原件与 MinerU companion。最终 `raw/wiki` 经 `inbox_finalize.py` 原子落位；`graph.db` 经 `graph_ingest.py`；`wiki/log.md`/`index.md`/派生目录。
 - **最小调用**：
 
@@ -465,10 +485,10 @@ python3 .scripts/ingest_paper.py --agent-check <txn-id>              # 聚合校
 python3 .scripts/ingest_paper.py --agent-commit <txn-id>             # 复验后提交
 ```
 
-- **已归档 Raw 兼容入口**：`ingest_paper.py --raw <raw/paper.md> [--verbose]` 以参数列表转交 `re_ingest.py --raw`，继承 backend、stdout/stderr 和退出码，不再创建独立的 from_raw 任务。整篇编译复用 re-ingest 的合并 workspace、同版本跳过保护与 clean commit；后续按返回任务使用 `re_ingest.py --resume`。同版本强制重编译须直接在 re-ingest 入口显式使用 `--force`。旧 from_raw 内部兼容代码保留，本变更不迁移已创建的旧格式任务。
-- **内部流程**（agent 不干预纯代码阶段）：3.1 先查源 PDF SHA-256，精确命中立即 `duplicate_found`；未命中才做确定性书目预提取与既有 metadata 去重 → 3.2 MinerU + normalized text 候选 → Agent/API 共用一次 `paper-agent-workspace-v1` 产物协议完成书目裁决、Wiki 与语义槽（Agent 直接填写，API 用一次 `ingest_paper_workspace` 调用）→ 程序按 bibliography/Wiki/semantics 独立物化与校验 → 3.6c 稀疏命题登记 → 落位 → 3.7 图计划与写图 → 3.8 跨层校验 → 3.9 收尾并登记 binary/text 指纹。批次仍以全部 `graph_ready` 为提交屏障。
-- **输出**：默认 quiet，进度写 `temp/inbox-state/<txn>.log`，stdout 只输出最终 JSON（含 paper-id/raw/wiki 路径/边数）。失败时自动把进度日志展开到 stdout，agent 无需额外读日志文件。
-- **API 上下文与局部补丁**：40k chars 内保留全文，长论文的 22k chars 预算包含 Raw 行 handle、标题与省略标记；章节部分命中也补正文分散窗口，排除可识别参考文献/末尾非科研材料，保留整行并为尾部长行重分配预算。输入尖括号地址不是脚注，Worker 须自行编号并复制地址；合并和独立 API 书目模板由共享枚举生成且通过 candidate-id-v2 schema。Wiki 失败在原 wiki_revision 预算内仅经 ingest_wiki_repair 返回 paper-wiki-patch-v1，程序锁定失败定义/占位行/正文范围并保护 frontmatter、标题与其他产物；未知或重叠目标直接交接。仅引用表示改变时保留 slots，事实改变才失效并重抽 slots。章节空占位与局部补丁目标共用 `wiki_locator.placeholder_claim_line_numbers`：独立的“待补充/暂无证据/TBD”等仍阻断，有实质对象的“该机制可能成立，但独立重复实验的证据仍待补充”等完整陈述不因句内关键词被当作空占位；来源支持与科学正确性仍需另行审阅。正文 `draft-marker:` 若不属于既有局部补丁目录，则在调用模型前交接，不自动删除、不扩充修复轮数。telemetry.api_ingest 保存真实选段及逐轮 validator/补丁结果，返回 api_telemetry 省略校验历史；不沿用 Agent 阅读策略、不增加常规模型调用，不把结构 PASS 当作语义证明。
+- **已归档 Raw 兼容入口**：`--raw <raw/paper.md> [--verbose]` 以参数列表转交 `re_ingest.py --raw`，继承 backend、stdout/stderr 和退出码，复用其合并 workspace、同版本跳过保护、clean commit 及 `--resume`。同版本强制重编译须在 re-ingest 显式用 `--force`；不新建 from_raw 任务，也不迁移既有旧格式任务。
+- **内部流程**（纯代码阶段）：3.1 PDF SHA-256 精确命中即 `duplicate_found`，否则确定性书目预提取与 metadata 去重 → 3.2 MinerU + normalized text 候选 → 共用 `paper-agent-workspace-v1` 书目/Wiki/slots 协议（Agent 填写，API 一次 ingest_paper_workspace）→ 分别物化校验 → 3.6c 稀疏命题登记 → 落位 → 3.7 图计划/写图 → 3.8 跨层校验 → 3.9 收尾并登记 binary/text 指纹；批次以全部 graph_ready 为提交屏障。
+- **输出**：默认 quiet；进度写 `temp/inbox-state/<txn>.log`，stdout 为 paper-id/raw/wiki/边数 JSON；失败展开日志。
+- **API 上下文与局部补丁**：40k chars 内全文；长文按 Abstract/Introduction/Method/Results/Discussion/Conclusions 选段，单段6k、总计22k chars（含 Raw handle、标题、省略标记）。章节部分命中仍补分散窗口，排除可识别参考文献/末尾非科研材料，保留整行并为尾部长行重分配预算。正文用脚注；已提供的精确尖括号地址可机械转脚注。书目模板共用枚举和 candidate-id-v2 schema。Wiki 失败仅在原 wiki_revision 内由 ingest_wiki_repair 返回 paper-wiki-patch-v1；共享 `wiki_patch.py` 锁定失败定义/占位行/正文范围，保护 frontmatter、标题及其他产物，未知/重叠目标交接。写回前核对源 SHA-256 与 Wiki；引用修复保留 slots，事实改变才失效重抽。占位检测共用 `wiki_locator.placeholder_claim_line_numbers`：独立“待补充/暂无证据/TBD”阻断，完整陈述中的证据不确定性不算空占位，科学正确性另审。`draft-marker:` 不在局部目录时，模型调用前交接，不自动删除或加轮。telemetry.api_ingest 存选段/校验/补丁历史；api_telemetry 省略历史。结构 PASS 不证明语义。
 - **Agent workspace**：Agent 后端只返回一次 `prepared + agent-task-v1`，输出 `agent-workspace.txt` 依次包含 `<<<BIBLIOGRAPHIC>>>`、可选 `<<<RELATIONSHIPS>>>`、`<<<WIKI>>>`、`<<<SLOTS>>>`。书目协议附带由同一运行时代码生成且自身通过 schema 的完整模板，Agent 只填事实值与证据，不重建 JSON 键集合。当前 Agent 直接调用 task 的 read/refresh/check/commit 命令，不经过 DSH；公开状态仅 `awaiting_agent|ready_to_commit|completed|failed`，内部阶段只在 `internal_status` 诊断。check 在 temp 内同轮汇总 Wiki/semantic 问题，并以最终逻辑 page ID 做 Graph plan rollback 预检；通过后生成绑定各输入、产物、IR/plan 与 validator 版本的 receipt，commit 再复验。check 结束时必须原样恢复 `source.yaml`、PDF companion sidecar 与 artifact manifest 等哈希绑定输入，书目锁定只在 commit 的实际状态推进中持久化。格式修正和 API 语义恢复耗尽后的 Agent 接管都继续写回同一 workspace 和同一事务；后者只重开原 `agent-workspace.txt` 的 SLOTS 区，不切换到其他语义暂存文件。旧事务若仅因受管书目回填遗留了过时 bundle 基线，可显式调用 `--agent-refresh`；脚本只在当前 bundle 匹配顶层 state、`source.yaml.bibliographic` 匹配已锁定书目且 workspace 仍待输出时重绑并记录审计。旧版 check 遗留的书目单字段漂移也只在 workspace 书目裁决重新通过 validator、当前 `source.yaml.bibliographic` 与锁定结果一致，且移除该字段可精确恢复原 bundle 哈希时修复；其他漂移不自动处理。
 - **Agent-only 阅读与修复**：`paper-agent-workspace-task-v6` 保持 `paper-agent-workspace-v1` 产物协议，声明 `agent-paper-reading-v3`：短文阈值仍为 40k chars，全文与长文章节命令携带原始行号；长文一次读取已明确需要的多个章节，再按具体证据缺口补读，非连续子节保留原始位置；每批 18k 字符预算包含行号 handle，短文全文按原始行范围分窗并须读完全部批次，超预算片段明确提示分窗或增加输出预算而不截断；协议读一次复用，报告先取状态、诊断和下一步。保留 concept/proposition 谓词分区、只读身份查询与 scope 定向修复。书目 task 从共享 schema 枚举输出 `doc_type/review_status/field_status/year_kind`，schema 失败同轮逐字段指出非法值和合法枚举。`telemetry.agent_ingest.check_history` 保留逐轮结果与局部问题，常规返回省略历史，不保存或评价宿主推理。commit 返回有界 `graph_summary`、维护/前沿摘要及完整 state/report 地址，完整 Graph 报告和 validator 哈希仍在原事务内。以上不改变 API workspace 的语义预算或共享证据门。
 - **可执行 handoff 示例**：semantic protocol 声明独立成行的 `三元组:` / `概念说明:`、`主体 | 谓词 | 客体` / `概念名 | 说明` 与共享 parser 可解析的示例；Wiki protocol 给出 `[^r1]: <raw-source>#L1-L3` 示例及真实行号要求。Agent/API 共用定义、符号、条件与比较基准逐项核对的要求，结构 PASS 不证明语义蕴含。书目空字段一律保留空 evidence 与 `ambiguous`；title/venue 的普通换行按现有 validator 空白归一验证，不截短完整题名，不补字或跨无关文本拼接。仅补齐任务协议和共享要求，不增加 API 调用或放宽 validator。
@@ -478,8 +498,7 @@ python3 .scripts/ingest_paper.py --agent-commit <txn-id>             # 复验后
 
 - **语义 wrapper/section 容错**：Worker prompt 显式给出 `<<<SLOTS>>>` → `三元组:` → 内容 → `<<</SLOTS>>>` 的完整闭合模板并禁止自造 `<<<END>>>`。`<<<SLOTS>>>` 被换行拆开、包装畸形，或正文只含完整裸三元组而缺少 `三元组:` 时，程序确定性去除协议尾标记并补齐 canonical section，不调用 Worker；混合文本、缺 section 或不可解析行保留结构化 diagnostics 并按结构错误处理。API Worker 新生成内容若仅在末尾残留 `<<</SLOTS>>>` 的严格非空前缀，API 消费处可单独删除并记录 `api_incomplete_slots_closer_stripped`；Agent workspace 或恢复产物不走该清理。所有恢复内容仍运行 normalize、semantic parser 和 validator，不能因容错绕过谓词或结构校验。
 - **paper-id**：代码生成（`surname-year-slug`），`ensure_unique_paper_id` 冲突自动消歧（-2/-3）。拉丁文本保持既有 ASCII slug；作者或标题含中文等非 ASCII 主体时保留稳定 Unicode 组件，避免退化为 `paper-YYYY-paper`。书目预审通过后，`generate_paper_id` 直接消费 locked 的 title/authors/year，不再从 `paper.md` 机械重解析；`--raw`/re-ingest 复用 locked `source.yaml.bibliographic`，旧 raw 则只读相邻 `paper.pdf`，不回写 raw。
-- **修复策略**：初次生成不计恢复；`wiki_revision`、`semantic_revision`、`deterministic_repair`、`subagent` 各有独立上限。workspace 记录 `repair_scope`：书目失败阻断下游，Wiki 失败复用 locked bibliography；API 局部引用修复保留 slots，事实正文改变才使其失效；slots 失败复用 locked bibliography 与已验证 Wiki；不得因下游错误全量重做。同一语义包内已有唯一规范名称时，裸缩写由共享物化层确定性复用该名称；多候选时不猜。概念谓词的 object 按角色定型为 concept，不再由描述性短语启发式改判 proposition。其余 `bare_abbreviation`/`descriptive_phrase` 非阻断且不消费预算；`duplicate_line` 由程序机械去重；剩余阻断 warning 合并成一个 issue catalog，仅调用一次 `semantic-patch-v1`。API 基础设施/输出传输恢复只由 `llm_structured` 消费对应 typed budget；耗尽后 pipeline 与 DSH 不原样重跑。提交前与 resume 复验保持独立，并把同轮非阻断 warning 持久化到 `semantic_warnings`/`quality_warnings`，不能因允许继续提交而丢失质量审计。
-- **API 论文上下文**：40k chars 内的短论文即使走 `force_reduced=True` 也保留全文，超长论文才按 22k chars 总预算和 6k chars 单段上限定向选择 Abstract/Introduction/Method/Results/Discussion/Conclusions，避免短 Letter 只命中摘要而让整页共用单一证据。
+- **修复策略**：初次生成不计恢复；`wiki_revision`、`semantic_revision`、`deterministic_repair`、`subagent` 各有独立上限。workspace 记录 `repair_scope`：书目失败阻断下游，Wiki 失败复用 locked bibliography；API 局部引用修复保留 slots，事实正文改变才使其失效；slots 失败复用 locked bibliography 与已验证 Wiki；不得因下游错误全量重做。同一语义包内已有唯一规范名称时，裸缩写由共享物化层确定性复用该名称；多候选时不猜。概念谓词的 object 按角色定型为 concept，不再由描述性短语启发式改判 proposition。未消解 `bare_abbreviation` 非阻断且不消费预算；实时摄入不再产生基于名称形态的 `descriptive_phrase`，旧 warning 只保留历史兼容；`duplicate_line` 由程序机械去重；剩余阻断 warning 合并成一个 issue catalog，仅调用一次 `semantic-patch-v1`。API 基础设施/输出传输恢复只由 `llm_structured` 消费对应 typed budget；耗尽后 pipeline 与 DSH 不原样重跑。提交前与 resume 复验保持独立，并把同轮非阻断 warning 持久化到 `semantic_warnings`/`quality_warnings`，不能因允许继续提交而丢失质量审计。
 - **质量状态**：书目锁定后程序复查标题是否混入期刊卷期页眉、作者是否明显少于首页重复标题下的完整作者行；命中分别记录 `bibliographic_title_contaminated`、`bibliographic_authors_incomplete`。写图成功后，GraphDelta 的两跳边界未全可达或仍有歧义 mention 分别记录 `graph_navigation_incomplete`、`graph_navigation_ambiguous`。`quality_warning_history` 是去重追加的历史审计，`quality_warnings` 只保存当前未解决项，`quality_status` 只由后者派生；维护确认缩写待办 remaining=0 后只关闭对应 `semantic_bare_abbreviation`，不会掩盖仍存在的图导航告警。这些问题不回滚已提交摄入，历史和当前状态都必须在报告中显式保留。
 - **驱动器**：`run_commit`（Phase 2 写图→校验→收尾）委托 `ingest_pipeline.py`（`run_pipeline(state, PAPER_COMMIT_SPEC, progress)`）；`run_prepare`（Phase 1 含 propositions/reingest/from_raw 三分支落位）因 paper 专属逻辑保留在本脚本。`is_blocking_warning`/`validate_before_commit`/`handoff_to_agent`/`stop_for_semantic_errors` 不再有本地版，统一调 `ingest_common.py`（脚本名经 `_resume_cmd`/`_validate_cmd`/`NON_BLOCKING_ISSUES` 参数传入）。
 - **候选谓词治理**：格式合格的未登记短谓词在成功落位后写入候选队列；`predicate_governance.py` 按 `.scripts/predicate-governance.yaml` 的别名、页面/来源数量与主体一致性自动归一、观察期或正式注册。正式注册只扩展提示词和校验允许集；不自动创建反向关系或研究方向 tier。
@@ -491,7 +510,9 @@ python3 .scripts/ingest_paper.py --agent-commit <txn-id>             # 复验后
 - **按需书目细则**：书目协议、证据、模板族、候选缓存与锁定字段回填见下节“2.1c.1 论文书目取证与候选目录”；精确读取 locator 为 `operations/engineering/code-guidance.md#md:wikiran-代码调用指南/2-摄入工作流原料-wiki-图/21c1-论文书目取证与候选目录`。
 
 - **同质量性能优化**：统一入口同时透传顶层/嵌套 `agent-task-v1`。共享图身份门通过 `node_semantics.resolve_nodes` 集中预取原本需要的 query/description 向量，精确名称、类型、distinct、候选及阈值保持原规则；按原逐项顺序固定缓存可见范围及描述预热上限，后项预取不扩大前项候选；批量失败退回逐项解析，不对无名称证据的概念调用 embedding。
-- **减少质量返工**：共享 reader 支持二至六级标题和短父节的层级/罗马数字字母子节。API 长论文上下文在原有 22k 字符总预算内保留明确条件与局限的完整行，并保护可完整容纳的首段摘要，handle 与省略标记计入预算；匹配不证明条件完整。书目提示区分空 DOI/arXiv 可选标识与真实候选冲突，只减少可避免的人工等待，不改 schema、validator 或真正未决的阻断规则。
+- **减少质量返工**：共享 reader 支持二至六级标题和短父节的层级/罗马数字字母子节。API 长论文仍使用 22k 字符总预算；条件补读优先保留含明确限制的完整数学子节，放不下时保留条件段及相邻公式、定义，不裁断公式，未带空行的超长纯文本保留完整原始条件行。显式范围声明优先于一般概率过程描述，整组装入或省略；该选择不证明条件完整或来源蕴含。原始行号、摘要保护和 validator 不变，不新增模型调用。
+- **候选质量**：Markdown 年份只从前部发表语境、日期、期刊页眉或有效月份的 arXiv 编号提取，缺证据保持空值；移除全文任意 `20xx` 兜底。API 作者目录按精确姓名字符串分组，组内保留全部候选 ID 与证据；分组不证明同名人物身份，不重排原文作者。proposed/拒绝姓名矛盾仍阻断，并报告具体姓名与候选 ID。完整事务候选目录及 Agent 直接取证契约保持不变。
+- **API 校验审计**：兼容 `first_pass_validation` 明示为各阶段第一次检查，不能当成初稿整体通过。新事件记录实际 workspace、Wiki/slots 内容哈希；`initial_artifact_validation` 只记录初始 workspace 哈希对应的校验。恢复后新哈希的通过不覆盖初稿失败，旧事件的未知哈希不事后补造。
 - **不确定结论（shared）**：论文 Wiki、semantic prompt 与 Agent 结构化任务共享来源限定规则：明确的猜想和预期按原贡献/限制/展望角色保留，作者归属、论断强度、否定与条件写进完整命题；不通过副词扩增谓词，不把模型无把握或无依据关系伪装成来源猜想。edge confidence 仍表示关系来源性质，不能当作科学命题概率。提示约束不替代来源事实审阅，也不新增模型调用或放宽 validator。
 - **精确引用规范化**：Wiki 物化把已定义脚注的裸 Raw 行地址或非链接单中括号地址转换为脚注；API 可对本次输入白名单内地址分配新 ID，在唯一 Sources 节补定义。只改引用表示，保留代码、注释、链接、图片、转义与来源定义；地址未知、Sources 重复或脚注冲突仍由原 validator 拒绝。局部补丁不得使用未定义脚注；来源蕴含仍须审阅。
 - **耗时与验收边界**：共享管线及论文关键步骤把每次实际执行追加到 `telemetry.step_spans`，子进程另留 `subprocess_history`，不覆盖重试。`inbox_state.py --summary` 的 `performance` 分开报告首个持久化事件到首次 completed 的墙钟时间与各次步骤耗时；墙钟包含宿主等待，但不包含入口路由和之后的 inbox 全局维护，嵌套步骤总和不能冒充端到端。耗时至少减半须同输入、同模型/解析配置、同起始图状态且计入必需维护的实测；质量须检查证据支持、条件与下游问答，不只看 validator PASS。
@@ -503,12 +524,40 @@ python3 .scripts/ingest_paper.py --agent-commit <txn-id>             # 复验后
 
 ### 2.1c.1 论文书目取证与候选目录
 
+- **同名优先与阶段内复用（shared，2026-11-05）**：库存发现仍列同目录候选；`resolve_local` 先读取同名 RIS/BIB，成功后停止，不读取共享库。仅没有同名文件或同名记录 no_match 时回退目录候选；同名解析错误、非法路径或正式记录冲突不被共享库掩盖。同名多份新记录有矛盾时仍拒绝任选。新回执携 `discovery_scope=same-name|directory`，旧回执缺该字段时保持目录范围。增补输入绑定、归档与重复清理使用该范围，忽略的共享文件保留且不标记为已处理；清理前复核选中范围的文件集合与字节，新到同名文件仍阻断。
+- **解析、暂存与复验职责**：纯解析只产生本次选中的来源快照和已匹配结果，`stage_resolved` 写入并核对快照字节，不再完整解析一次。应用、归档 validator 和清理仍独立 replay；不把准备阶段对象作为跨阶段可信缓存。增补 run/prepare 复用同次解析，prepare 复用 PDF 首次哈希及 Markdown 文本/字节哈希快照；应用仅复用当前阶段实际读取得到的 Raw 哈希，Markdown 读取仍与其字节指纹核对，提交/恢复边界保持新检查。`source_record` 共用于准备和应用的纯来源编译，应用仍独立重算并核对限定编辑、manifest、输入原件和原 validator。
+
+- **已入库书目增补（shared，2026-11-05）**：`bibliography_update.prepare/apply` 绑定相同 PDF、原 Markdown、唯一 Wiki、输入书目和旧来源哈希；一份 RIS 或 BibTeX 通过本地 resolver 的原论文身份匹配即可，不要求另一份格式或额外外部核对。新记录可替换已锁定旧年份/venue/作者写法/卷期页码等描述字段；不再重放旧回执来裁决新记录。两个非空且不同的正式 DOI 仍阻断，缺 DOI 不算冲突；旧回执仅作为历史保留。复用原 `source.yaml` 消费契约，新原件进入 `bibliography/`，旧来源进入 `bibliography-history/<txn>/source.yaml`，新接受快照为同目录 `accepted.yaml`。finalizer 仅在受保护 Wiki 更新且 manifest 包含旧来源精确快照时允许替换固定 `source.yaml`；先落旧快照再替换。Wiki 仅改书目 frontmatter、首部 H1 和已识别作者/发表显示行；日期按接受来源支持的年份精度编译，原 Wiki 快照保留在事务暂存供复验，不据本地年字段断言月日。apply 重新解析归档书目，重算限定编辑与来源快照、核对 manifest 范围及证据，不把可编辑计划或草稿哈希当语义授权。
+- **增补图与恢复**：graph_ingest 仅更新本页 title/date、作者/第一作者/发表于边，拒绝其他页面持有的旧书目边；使用 graph_lib writer lock 与 GraphDelta，不调用整页 clean 或全局维护。文件 validator/log/receipt 成功后才提交 SQLite；普通提交异常回滚。持久文件回执支持图提交前中断和结果检查点前中断的幂等恢复，输入可在已落位阶段缺失，但 Raw/Wiki/log 和限定图状态须重验。统一入口先恢复 source.yaml 指向的未完成增补，再决定重复清理；若当前 PDF 携带更新的书目，旧事务恢复成功后在同次调用中继续新增补，结果保留 recovered_transaction_id，当前输入接受前不清理。文件落位中途强杀而未形成回执时失败关闭，不承诺任意崩溃点恢复。暂存控制材料不成为事实源。
+- **增补入口与结果**：`ingest_inbox.py --run` 精确重复分支自动尝试增补；成功后复验 sidecar 归档再清理 PDF，外层 `duplicate_found` 携 `bibliography_update.status=completed`，不触发内容生成、主 Agent handoff 或维护模型。结构、身份和来源漂移返回 `bibliographic_review_required`；存储/SQLite 环境错误返回 `failed` 与 failure_domain、retryable、failure_disposition，不误报为书目裁决。已有计划保留事务 ID、真实 bibliography_plan artifact 和 `python3 .scripts/bibliography_update.py --apply <plan>`，不生成不存在的通用 inbox-state 引用。独立 `--pdf <inbox PDF> --raw-pdf <archived paper.pdf>` 只准备可审阅计划，`--apply` 经原 validator 提交；不混入通用内容事务 resume。无匹配、明确身份冲突、关联不唯一或符号链接不走模型/网络兜底。已被后续接受记录取代的完成计划不参与旧输入的 resume 选择，重提曾用导出需绑定当前来源新建增补。
+
+- **增补程序恢复与诊断**：枚举候选计划时逐项隔离不可读、非法路径、损坏 JSON 或非对象计划，返回 plan_scan_warning_count 及最多 20 条、每条原因最多 512 字符的可见诊断；当前内容寻址计划仍由 prepare/apply 拒绝损坏，不覆盖。只有明确 errno EAGAIN/EBUSY/EINTR/ETIMEDOUT 或 SQLite BUSY/LOCKED 才对同一已准备计划自动再 apply 一次，每次独立经过原 validator、事务守卫和回滚/恢复，不重新 resolve/prepare。持续临时故障保留程序可重试标记；权限、磁盘不足和未知错误不盲目重试。run、recover_pending 与独立 --apply 共用该边界；失败 CLI 退出码为 1。apply_attempts/automatic_retry_count/retry_reasons 只表示本次调用，不写入事实源或规范完成检查点。
+
+- **伴随书目恢复与重复清理（shared，2026-11-05）**：未生成 workspace 且没有冻结外部回执的本地正式记录冲突，可在修正原伴随文件后恢复原事务。程序先比对原 Markdown、暂存 bundle、PDF 及 companion binding，再复用已验证提取结果，重新准备书目；成功清除旧冲突标记，随后走原内容生成与全部 validator。未修正的冲突仍停留待核验，源/包漂移拒绝恢复，不通过重跑 OCR/模型掩盖问题。统一入口清理精确重复 PDF 前，按回执选择范围先比对输入书目与相邻归档回执的原件哈希；新文件直接进入增补，不解析旧书目。对于已匹配哈希的文件，再确认书目字节已由相邻归档本地回执和实体原件验证；未归档、损坏、额外或不安全书目均保留 PDF/书目，返回 `bibliographic_review_required` 与 `retained_bibliography` 清理回执，不计作完成或主 Agent handoff。已归档匹配书目登记既有保留策略，清理前复核 PDF/Raw 哈希、书目集合和每份哈希。外部导入回执写入失败仅撤销本次独占新建副本，不删除原件或精确复用文件。若书目尚未归档，统一入口继续调用下述受管增补；无法接受才保留待核验，不能直接改旧 Raw。
+
+- **书目库筛选与互补字段（shared，2026-11-05）**：先解码并精确筛选题名，再读取该候选的作者/出版字段；明确无关条目的不支持作者/venue 文本不拖累本篇，但未知题名、文件级语法/宏错误及匹配记录的不支持字段仍保留未决。核心题名、有序作者、年份、venue 和 publication_type 全部一致时，可合并缺失的 DOI/卷/期/页码；任意两条非空字段矛盾仍阻断。DOI 用专用规范化保留标点，页码仅统一连字符排版；`field_record_evidence` 为各字段保留具体原件/条目，来自 PDF 的补充 DOI 只标 paper.md。`ingest_check` 复验本地卷期页码、发表类型和已存字段来源；旧回执未存新增来源字段时仍可重放，旧错误接受会被当前规则拒绝。书目 validator 为 `bibliographic-review-validator-v4`，旧校验回执需重验。TeX 字母变音命令必须有命令边界，不能吞掉未知命令前缀。不新增网络或模型调用。
+
+- **本地 RIS/BibTeX 优先（shared，2026-11-05）**：新 PDF 事务在免费网络查询前调用 `bibliography_sidecar.py`。同目录同名 `.ris/.bib` 优先解析并在命中后停止；没有同名或同名未命中时，未与其他 PDF 同名的同目录文件可作为多记录书目库，每篇仅采纳题名精确规范化匹配、首作者及至少两个可用不同姓氏通过原身份门的记录。同名不构成身份依据，不递归扫描、不跟随条目 URL/附件、不执行 TeX。UTF-8/BOM RIS 支持重复作者和续行；BibTeX 支持常见 article/inproceedings、嵌套括号、引号、有限字符串宏/拼接、常见变音符和同文件 crossref。未知宏/命令、畸形语法不猜解；最多 16 文件、单个 4 MiB、合计 8 MiB、每文件 5,000 条记录，并限制嵌套和展开量。
+- **本地接受与冲突**：只接受必要题名、作者、年份、期刊/会议字段完整的正式类型；预印本不能覆盖正式记录，无 DOI 的正式会议可以接受。匹配的正式记录字段矛盾或与本篇显式 DOI 冲突时阻断书目，不能调用模型任选一条；未命中/解析失败才回到既有免费查询和证据流程。来源明确记为 `metadata_provider=local_bibliography`、`publication_status_basis=sidecar_declared`、`origin_verified=false`；本地文件不能证明出版社来源，也不证明 PDF 是正式出版版。成功复用原 program-owned 书目锁定，Agent/API 均零书目模型调用、零 HTTP；内容 WIKI/SLOTS 仍走原后端。
+- **本地原件与恢复**：`local-bibliography-v1` 回执绑定 paper.md、原件内容/哈希/原名和匹配条目；原始字节暂存到 `bibliography/NN-<hash>.ris|bib`，由 v2 manifest 声明为 `bibliographic-source` 并经原受管事务归档。`ingest_check` 同时校验实际归档原件；re-ingest 仅复制/重验回执声明的归档文件，不发现新书目、不联网。成功同源事务冻结回执；原输入书目修改需重新准备事务。inbox 中已暂存的书目原件复用持久保留策略，计划以 `retained_sources` 明示，PDF 清理后不成为独立摄入项，共享库也不被首篇消费。未关联任何 PDF 的孤立书目仍在计划中显示待处理。
+- **附件入口**：外部 PDF 导入和对话 `--keep-source` 入口自动复制同目录同名 RIS/BIB，随 PDF 重命名/哈希后缀同步命名，回执记录文件哈希；不导入外部目录中的其他书目库。目标冲突不覆盖，拒绝符号链接；批量书目库须明确放入 inbox。仅输入文件的纯解析与受管暂存属于 shared，不新增 Agent/API 控制循环。
+
+- **无 DOI 正式会议补充源（shared）**：Crossref/arXiv 未能锁定且原每事务四请求预算仍有余量时，仅追加一次无需密钥的 Semantic Scholar bulk 题名检索。仅接受没有 DOI、Conference 类型、conference venue、合法年份、稳定 Semantic Scholar paperId 与 DBLP `conf/` 标识同时成立的记录，并通过同一精确题名与作者核验；repository/arXiv、类型或必要字段缺失、多个匹配、结果分页/截断均不自动锁定。完整响应最多 100 条且仍受 512 KB 限制，禁止跟随返回的 URL。该路径仅保留会议年，不把索引中的 publicationDate 当作正式发表日期；作者缩写原样保存，`author_name_precision=as_indexed`，不猜全名。已有 Crossref 成功路径不追加查询。
+- **公开服务限流**：无密钥服务不保证可用。HTTP 错误的状态码进入回执，429 不自动重试、不申请账号或切换付费服务；同事务失败缓存保持。取得的会议响应仍按原 `external-bibliography-v1` 源/响应哈希离线复验、归档和双 backend 锁定，不扩大摄入权限。
+
+- **候选引用边界（provider-v10）**：shared 候选生成识别 `REFERENCES AND NOTES`、无 Markdown 标记的 References 和作者形态的首条数字编号引文；普通编号章节继续保留。逐个 arXiv 标识检查来源位置及明确他引语境（如 et al、括号内文献引用），只有全部出现位置均为他引时排除；本篇独立标识、同号同时存在本篇位置，以及无原文反证的 PDF 元数据候选仍可用。排除的标识、原因和 paper.md 行地址保存在 `candidates.excluded_identifiers`；数字月份不合法的字符串不当作 arXiv ID。该规则不做模糊题名匹配，不改变 Raw。v10 沿用原 provider 升级与在途 workspace 刷新边界，不静默覆盖已有输出。
+- **缓存成本口径**：resolver 的 `execution` 和 `telemetry.external_bibliography` 顶层 request_count/elapsed_seconds 表示本次执行；缓存或同事务回执复用的请求数为 0。原始 HTTP 获取成本和错误保存在不可改写的 receipt 及 telemetry 的 `source_fetch`，不把历史请求/耗时当成本次恢复开销。
+
+- **免费正式发表书目优先（shared）**：新 PDF 事务默认 `bibliography_source_policy=free_external_first`。`.scripts/external_bibliography.py` 使用无需密钥的 Crossref 公共 REST 与 arXiv Atom API：先查 DOI；只有 arXiv 候选时核对返回题名/作者及关联 DOI，再查正式出版记录；未锁定时最多一次题名检索（5 个结果）。只接受期刊/会议正式 article、完整必要字段、规范化题名精确匹配和首作者姓氏及至少两个不同姓氏在标题邻域的复证（可用不同姓氏不足两个时核对全部可用姓氏）；多 DOI 匹配、缺字段、网络错误或 OCR 差异都保留 unresolved，不推断“未发表”。正文或参考文献里的 arXiv 号不能仅凭出现就升级为本篇标识。
+- **外部证据与日期**：独立 `external-bibliography-v1` 回执包含源文本 SHA-256、服务 URL、原始响应及哈希和查询时间。每事务最多 4 请求，每请求 8 秒超时、512 KB 响应上限，拒绝重定向；同一进程 arXiv 请求至少间隔 3 秒。仅发送 DOI/arXiv ID/题名，不上传全文、不调用模型。成功和失败均在同源事务缓存；新事务重新查。正式年份按 `published-print → published → published-online` 选择，保留各日期原精度、卷期页码/文章号；`source_content_version=not_verified`，不把预印本文本冒充正式出版版。
+- **锁定、归档与恢复**：成功后 shared 编译器离线重放响应并锁定字段，API 只生成 WIKI/SLOTS，BIBLIOGRAPHIC 段由程序填入；Agent 内容任务也只需 WIKI/SLOTS。每次书目恢复都重验来源/响应/decision，禁止 Worker 覆写；Wiki/语义/事务校验不变。回执写入暂存 `source.yaml.bibliographic.external_receipt`，随原受管文档包归档，`ingest_check` 离线重验后采用正式年月/venue，不让 PDF 的在线日期覆盖卷期年。未成功时走原书目证据流程，未决查询回执保留。旧在途事务不隐式联网；旧 Raw 的 re-ingest 只复用已归档回执，不引入仅存在 temp 的新外部事实，不直接回写 Raw。
+
 
 - **书目协议诊断**：API `candidate-id-v2` 与旧 Agent 兼容产物共用 `bibliographic_decision_schema_errors`；boolean schema gate 与编译/恢复沿用同一字段检查，返回如 `selections.authors.proposed[0]: 缺少 evidence；多余 locator` 的具体诊断，不静默转换错误键。两种 API 书目 prompt 均要求先核对原文作者及次序，完整逐人候选组优先使用有序 ID；仅真实缺失时提出严格 `value/evidence` 列表。当前 Agent `evidence-bibliography-v1` 的直接取证契约不变。
 
 - **近端 venue**：`metadata.subject` 中可识别的完整期刊引文/期刊名，以及首页 `Proceedings of ...`、`Findings of ...`、`Published as a conference paper at ...` 都进入程序候选；关键词式 subject 不猜期刊。只要可靠 venue 候选非空，书目裁决和 Wiki frontmatter 都不得留空，否则硬阻断。
 
-- **API 书目 candidate-id-v2 / Agent 书目 evidence-bibliography-v1**：程序仍把 PDF metadata、前两页布局块、首页规则与 MinerU `paper.md` 机械结果编成稳定候选目录，但目录只进入 API adapter 和后台 fast-path/冲突审计；Agent task 不接收候选目录，直接从哈希绑定的 `paper.md` 或 `first-two-pages.txt` 提取值，并为每个非空字段提交 `source + Lx[-Ly] + quote`。quote 必须逐字复制并保留 Unicode/变音符，非空值必须在 quote 中连续出现；PDF 布局若将完整值拆散，Agent 只能采用同窗口中可验证的缩写或标为未决，不得拼接成无法逐字验证的规范名。空 DOI/arXiv 的缺失字段或 null/空 evidence 由程序机械规范化为模板中的空 evidence，其他键、非空值和证据仍严格校验。程序逐字验证 quote 位于最多 12 行的 locator 窗口且包含字段值，再编译为与 API 相同的规范化 review，继续走共享 schema、完整作者、格式与事务校验。`bibliographic-candidate-provider-v8` 从作者解析输入中先移除 affiliation/email 行，候选 disagreement 只形成诊断，不能否定已通过原文核验的 Agent 值。旧在途 Agent `candidate-id-v2` workspace 继续兼容。
+- **API 书目 candidate-id-v2 / Agent 书目 evidence-bibliography-v1**：程序仍把 PDF metadata、前两页布局块、首页规则与 MinerU `paper.md` 机械结果编成稳定候选目录，但目录只进入 API adapter 和后台 fast-path/冲突审计；Agent task 不接收候选目录，直接从哈希绑定的 `paper.md` 或 `first-two-pages.txt` 提取值，并为每个非空字段提交 `source + Lx[-Ly] + quote`。quote 必须逐字复制并保留 Unicode/变音符，非空值必须在 quote 中连续出现；PDF 布局若将完整值拆散，Agent 只能采用同窗口中可验证的缩写或标为未决，不得拼接成无法逐字验证的规范名。空 DOI/arXiv 的缺失字段或 null/空 evidence 由程序机械规范化为模板中的空 evidence，其他键、非空值和证据仍严格校验。程序逐字验证 quote 位于最多 12 行的 locator 窗口且包含字段值，再编译为与 API 相同的规范化 review，继续走共享 schema、完整作者、格式与事务校验。`bibliographic-candidate-provider-v9` 从作者解析输入中先移除 affiliation/email 行，候选 disagreement 只形成诊断，不能否定已通过原文核验的 Agent 值。旧在途 Agent `candidate-id-v2` workspace 继续兼容。
 
 **模板族与 API 输入表示**：复用现有 ACM 首页 self-citation 定位器，支持独立或同行 marker 与解析标签。完整逐人作者仅在 PDF 前部布局块与 Markdown 的 DOI、完整有序名单均一致时补充，且只添加现有候选尚缺的姓名；缺少 PDF 证据、OCR 分歧、截断、正文引用或题名冲突均不补充，不纠改 Raw，也不放宽自动锁定。API 提示词统一声明全部条目为 `candidate_only`，仅省略重复 `provider/authority/providers` 元数据并紧凑序列化；保留所有可选 ID、值、证据、日期 kind 和排除机构信息，完整目录仍保存于原事务，Agent 直接取证契约不变。效率验证区分输入字符/字节、实际模型 token/账单和线上错误率，不由前者推断后两者；不建立逐刊注册表或新增模型调用。
 
@@ -590,11 +639,14 @@ python3 .scripts/ingest_check.py --graph academic/wiki/papers/<paper-id>.md
 
 ### 2.2b 长文颗粒度规划：`.scripts/long_document_plan.py`
 
-- **何时调用**：综述、书籍、长政策等可能需要总览页与章节页的 Markdown/TXT raw；先评估再决定是否拆分。
-- **写入**：否。输出长度、标题树、候选章节、关键词预算与 `semantic_review_required`；不会自动拆页、写关键词或建边。
-- **最小调用**：`python3 .scripts/long_document_plan.py <已归档 raw 路径>`。
-- **后续**：仅当 `semantic_review_required=true`，让 LLM 一次确认候选章节是否可独立回答；确认后创建总览页和最多一层章节页。关键词密度只作候选信号，入图仍需导航价值与证据确认。
-- **不要**：把 `candidate_trigger` 当作自动拆分指令，或让频率高的套话直接成为关键词。
+- **shared 规划/提取**：支持事务内或已归档 Markdown/TXT，完整覆盖前置材料、章节与超长行；PDF 只本地探测书签及提取页码映射。规划器不写 Raw/Wiki/Graph，也不判断语义独立性。
+- **最小调用**：`python3 .scripts/long_document_plan.py <仓库内原文或暂存文本>`；实际摄入使用 `wg.py ingest ... --document-type academic-reference` 等通用文档入口。
+- **编译内核**：`.scripts/long_document_ingest.py` 在原 write_wiki 阶段处理 12k 字符阅读窗口、2200 字符证据卡与最多 8 卡的有界合成。全部窗口处理后生成总览，并为候选章节同时生成发布决定、理由和候选页面；至少两章获确认才拆页，未发布章节仍可经总览直达 Raw。
+- **Agent/API**：Agent 任务只含输入、JSON 输出协议、issues 和 resume 命令；显式 API adapter 才调用 `llm_structured`。两端共享行号/逐字引文/输入哈希校验；API 每产物至多两次调用，预算持久化，不因 resume 重新计数。原始 source 与提取文本哈希改变时拒绝复用。缓存有效性不等于语义质量已被程序证明。
+- **多页事务**：`ingest_document` 复用原 normalizer/validator 逐页编译；`inbox_finalize` manifest 的可选 `wiki_artifacts` 声明章节来源、同目录目标、字节数和 SHA-256。`graph_ingest.ingest_document_bundle` 在单一数据库写锁内完成所有页面的 IR、page/graph 校验及写入，失败在释放锁前恢复快照；最终回执绑定所有章节页。
+- **PDF 质量**：书签标题只能在对应页实际文本匹配后转成 Markdown 标题，文本中的井号须转义；页映射与双哈希写入原件 sidecar。检测到未映射字符时优先既有版面解析器；其不可用时才降级原生文本，并显式标记缺字、持久化告警。不把文本提取成功当成公式和图表保真。
+- **回归**：`python3 .scripts/test_long_document_ingest.py` 覆盖双后端、输入变更、完整覆盖、语义拒绝拆页、多页冲突/回滚、真实隔离 Graph bundle；配合 document/finalizer/inbox/graph 针对性回归。
+- **边界**：详细使用原则唯一来源为 `operations/INGEST.md`「长文动态颗粒度」。论文、会议、PPTX 与表格专用语义路径不被本模块替代。
 
 
 ### 2.3 会议语音文本：`.scripts/speech_entity_resolver.py`
@@ -608,7 +660,7 @@ python3 .scripts/speech_entity_resolver.py <raw.txt> --output <entity-candidates
 python3 .scripts/speech_entity_resolver.py <raw.txt> --output <resolution.json> --apply <corrected.md>
 ```
 
-- **后续**：resolver 只供 exact/review 候选；Meeting Compiler 在一次只读原文调用中统一决定精确 replacements、人物解析、Wiki 正文与 evidence-bound typed MEETING_IR。程序拒绝无原文命中、重叠、重复、级联 replacement 或无证据 IR，安全应用后生成 `entity-resolution.json`/`corrected.txt`，再确定性投影导航和 semantic。已有 `corrected.md` 保留供历史回溯，不作为新流程输入；事实底线始终是 ASR raw。
+- **后续**：resolver 只供 exact/review 候选；Meeting Compiler 在一次只读原文调用中统一决定精确 replacements、人物解析、Wiki 正文与 evidence-bound typed MEETING_IR。程序先验证全部原串命中来源，再跳过合法的无变化记录；拒绝重复原串、重叠实际替换或无证据 IR，按一次非级联应用生成 `entity-resolution.json`/`corrected.txt`，再确定性投影导航和 semantic。已有 `corrected.md` 保留供历史回溯，不作为新流程输入；事实底线始终是 ASR raw。
 - **不要**：把模糊匹配自动当事实，或覆盖 raw。
 
 ### 2.3a 网页资料摄入（web-reference）
@@ -634,6 +686,7 @@ python3 .scripts/extract_citations.py prefill <paper.md>
 
 ### 2.5 图写入：`.scripts/graph_ingest.py`
 
+- **语义分区恢复（shared）**：`parse_semantic_sections` 对缺失 `概念说明:` 的连续双字段后缀，仅在前缀关系完整、说明逐字唯一覆盖论文概念谓词声明的全部概念且描述超过12非空白字符并含句内标点时恢复内存分区。额外概念、占位值、缺字段、交错关系、多竖线、重复分区和显式说明标题均不猜测。`parse_semantic_text`、`parse_concept_glosses` 与 Agent/API validator 共用此解析；`semantic_slot_diagnostics.format_repairs` 在摄入 state 和 Graph 命令 report 中保留规则与原行号。原文和控制循环不变，无新增模型调用；描述真实性仍由宿主及原证据校验负责。
 - **调用内计算复用（shared）**：`resolve_nodes` 仅在本次同步调用的 context-local memo 中复用名称规范化、组成部分和末尾缩写处理；正常、嵌套及异常退出均恢复作用域，不缓存节点、alias、distinct 裁决或候选向量。`add_knowledge_edges` 在本页 writer 内复用 concept surface 的 ASCII 词边界 pattern，保留原大小写、单字过滤、CJK 原文包含及歧义排除。两处复用均不跨文档保存语义决定，预检与提交仍独立校验。
 - **已需向量合并（shared）**：论文确实需要方向路由且有新/旧 proposition 对齐输入时，在原命题请求中附加随后必需的 profile/Hub Scope 文本，复用同一 endpoint/model namespace 缓存；不新增身份候选预热。命题匹配仍只比较原新/旧命题，方向路由仍走原 canonical、floor/margin、子方向词项和 Agent override 检查。联合请求失败回退原命题请求，但 401/403/429 明确拒绝时保留失败、不再次请求；方向 embedding 不可用仍按原规则降级。其他失败分支可能增加联合尝试，不能把请求数减少当作恒定时延保证。预检仍执行完整校验并回滚，正式提交仍独立复验。
 - **语义端点与包装（shared）**：`knowledge_ir.parse_semantic_triple_line` 只解析严格三列行及其完整成对尖括号包装；通用解析器与局部返修使用同一边界。`normalize_page_subjects` 和 IR validator 共同拒绝残留包装及未归属的页面指代，覆盖 semantic text、直接 triples 和 IR 提案；proposition/task 正文中的数学比较符保持原文。已有稀疏语义与零语义页仍合法，不强制添加关系。
@@ -641,7 +694,7 @@ python3 .scripts/extract_citations.py prefill <paper.md>
 
 - **局部更新预检（2026-10-09，shared）**：`ingest --page <最终ID> --page-file <暂存Wiki> --metadata-only --validate-page --plan-only` 一次完成原页面结构/来源校验、IR/Graph 计划与未提交预期图的跨层检查；以最终 ID 核对作者、venue、Raw 直连，暂存路径不改变身份或绕过域枚举。失败集中返回 `page_validation.errors/warnings`，图回滚；通过仍不覆盖 Wiki。沿原更新事务备份、落位后，对正式页带 `--validate-page` 提交并记录日志/派生同步。`--metadata-only` 只同步机械元数据并复用旧语义关系和方向，不能与 `--clean` 或语义输入合用；关系变化仍用原语义增量/受管撤销流程。
 - **何时调用**：巩固阶段，页面语义内容、关系证据和关键词已审核，要增量 upsert 页面节点、aliases、实体、边、引文及研究方向归属。
-- **统一编译契约（2026-09-05）**：paper/meeting/document 的 prompt 与语义槽可不同，但都先由 `knowledge_ir.py` 编译为 `knowledge-ir-v1`，再生成绑定该 IR 稳定 SHA-256 的 `graph-plan-v1`，校验通过后才进入 GraphDelta。`normalize_slots` 不再按标点拆分 `核心创新点/局限性/未来展望`，一条完整 proposition 保持一条 IR relation；锁定书目作者/venue 只由机械 frontmatter 单点生成，IR 对完全重复关系优先保留 deterministic 版本；`bare_abbreviation` 只约束 keyword 概念名，不检查 proposition 正文。常规管线把两个审计文件写入 `temp/inbox-state/<txn>-knowledge-ir.json` 与 `<txn>-graph-plan.json`。`--knowledge-ir` 允许语义 sub-agent 直接提交 IR 提案；程序在打开数据库前校验其 page/profile，拒绝提案自报 deterministic/Raw 结构边，并剥离 locator、canonical 和 metadata 标记，再依据已落盘 Wiki 重编译最终 IR。缺 locator 只进入质量指标，不作为阻断门。
+- **统一编译契约（2026-09-05）**：paper/meeting/document 的 prompt 与语义槽可不同，但都先由 `knowledge_ir.py` 编译为 `knowledge-ir-v1`，再生成绑定该 IR 稳定 SHA-256 的 `graph-plan-v1`，校验通过后才进入 GraphDelta。`normalize_slots` 不再按标点拆分 `核心创新点/局限性/未来展望`，一条完整 proposition 保持一条 IR relation；锁定书目作者/venue 只由机械 frontmatter 单点生成，IR 对完全重复关系优先保留 deterministic 版本；`bare_abbreviation` 约束 keyword 概念名与自由边的概念端点；审计复用 writer 的端点角色判定，不检查完整 proposition/task 正文，包括会议决策、待办及自由边中的命题。不能通过新增缩写白名单掩盖类型误报。常规管线把两个审计文件写入 `temp/inbox-state/<txn>-knowledge-ir.json` 与 `<txn>-graph-plan.json`。`--knowledge-ir` 允许语义 sub-agent 直接提交 IR 提案；程序在打开数据库前校验其 page/profile，拒绝提案自报 deterministic/Raw 结构边，并剥离 locator、canonical 和 metadata 标记，再依据已落盘 Wiki 重编译最终 IR。缺 locator 只进入质量指标，不作为阻断门。
 - **同源清理**：`--clean` 撤销本页 edge/node origin 后，只回收已标记为 managed、没有其他 origin、事实关系或时态事实的 entity；若节点仅剩可重建的 `聚类于` membership，先删除该派生边再回收，避免留下 `managed_node_missing_origin`。
 - **两阶段建图（2026-08-25）**：`graph_delta.py` 先在内存构造 `GraphDelta`（Wiki anchor + Raw 文档包 + 来源骨架 + 受限 triples + 已定位的局部概念说明），再由确定性 attach plan 与主图连接。程序明确标记的 canonical endpoint 经 `resolve_node_id` 只按 path 复用；Raw/LLM surface mention 经 `resolve_node` 检查 path/title/alias 全部同名候选，即使字符串恰等于某个 path 也不享受直通。唯一候选才复用，多候选可用局部说明+关系上下文+既有 description 消歧；精确同名多候选仍歧义时 soft abstain 并跳过整条边，不创建碰撞节点。若没有精确名称碰撞、只是 semantic identity gate 未过，则保留本地 keyword、原始边和 gloss，不因 embedding 不确定而丢失文档事实。`核心创新点/局限性/未来展望` 的 object 先锁定为 proposition，只复用既有 proposition 精确候选；没有命题候选时保留完整本地命题，禁止按句内 DMRG/MPS 等概念别名折叠为 keyword。overlay query probes 检查 anchor、Raw 一跳、边界两跳和候选负担，但永不因软探针未满分阻断。实际 writer 在 SQLite SAVEPOINT 内执行，融合后缺 Wiki/Raw 来源骨架才回滚。`graph-delta-v1` validation receipt 以 hash 绑定 delta/attach plan 并记录前后校验；GraphDelta 与 IR 中的 Raw 版本/补充/翻译结构边共用同一个外层 SQLite commit，任一失败统一 rollback。`add_knowledge_edges` 只按 attach plan 做 proposition/keyword 节点编译和写边。详见 INGEST.md「文档子图与主图融合」。
 - **摄入关联类型边界（2026-10-08）**：Agent/API 共用的 attach plan 在唯一 title/alias/suffix 快路径和语义解析中均先限定节点类型：普通概念只匹配 entity，纯引用只匹配 page/entity，纯人物角色匹配 people/page/entity；人物角色由共享 Knowledge IR 与 writer 一致判定，程序显式 canonical endpoint 保留按 ID 解析。普通/非 scoped 命题的本地创建计划若遇原文 ID 被非 entity 占用，改为 `abstain_incompatible_type` 并跳过整条关系；writer 的派生 keyword/proposition ID 若与非 entity 冲突，回退到经计划检查的原文名称，防止改写 Hub/page/Raw 类型。此检查不新增模型调用；回归见 `test_graph_delta.py`。
@@ -697,6 +750,7 @@ python3 .scripts/graph_ingest.py ingest --page <wiki-path> --knowledge-ir <seman
 
 ### 2.6 Hub membership 与 Scope 路由：`.scripts/hub_semantics.py`
 
+- **可选依赖边界**：Hub/embedding 共享模块导入、离线上下文及非数值读取兼容 Core 环境。向量计算通过 `embed_helper.require_numpy()` 按需加载 NumPy；缺包时提示 `uv sync --frozen --extra analysis`，并在 API/缓存副作用之前失败。NumPy 内部导入错误原样传播；既有 provider 不可用的显式降级契约保持不变。
 - **路由契约**：论文只用可 locate 的 `## 研究方向定位` 一句与 active Hub `## Scope` 比较。legacy Hub 可保留在候选总榜供诊断，但只有具备合法 `## Scope` 的 canonical Hub 参与最终决策；canonical top-1 必须同时通过 floor（`ROUTE_FLOOR=0.5`）和 margin（`ROUTE_MARGIN=0.04`）。若 top-1 是子 Hub，还须在 profile 中命中扣除父 Scope 后的子方向特异性词项；否则返回 `child_specificity_unsupported` 候选且不落边。近邻 tie 同样返回 `scope_margin_too_small`；不存在 canonical Scope 时返回 `no_canonical_scope`。
 - **动态 membership**：keyword 用 `title+description`，proposition 用 canonical statement，People page 只用可 locate `## 人物画像`。程序结合 Scope、同类成员原型和图邻接 affinity，允许一个节点归入多个 Hub，并以进入/保留双阈值防抖。规划时先跨目标 profile 汇总并去重 profile、Scope、prototype 文本，单次进入 embedding cache（底层按 provider batch 上限分块），再在内存中还原各 profile 的评分序列，禁止逐 profile 发起 embedding API 请求。摄入后只刷新 academic 页一跳内节点，写可重建 `聚类于` 边；admin/teaching/business 页在候选生成和 embedding 前直接跳过。
 - **split 向量合批**：多个 Hub 的 split 分析在调用方原 membership 规划/应用边界之后，按原 Hub 顺序读取同一快照的 member profiles；只对达到原成员数门槛的必需文本去重合批，再还原各 Hub 原成员顺序，沿用原二分、阈值和代表排序。单 Hub 入口保持原行为，不提前越过 membership，也不自动写生命周期。联合临时失败或向量不完整时回退原逐 Hub 分析；provider 401/403/429 明确拒绝时保留 embedding 不可用软状态，不追加逐 Hub 请求。
@@ -708,7 +762,7 @@ python3 .scripts/graph_ingest.py ingest --page <wiki-path> --knowledge-ir <seman
 - **兼容边界**：`direction_matcher.py`、`hub_split.py`、seeds、Hub 关键词和 catch-all 只保留旧数据兼容，普通 ingest 不再调用或写入。未归类、歧义、无 Scope、embedding 不可用和生命周期候选均为 soft state，不报摄入 ERROR/WARN；embedding 失败时不删除旧 membership。
 - **摄入末期自动维护 Hub**：统一 maintenance 从各文件 `graph_report.hub_dynamics.affected_nodes` 汇总去重节点，传给 `hub_semantics auto-create --check --node ...` 做增量检查。`--check` 只规划 membership、新 Hub 与超限生命周期候选，不写 membership 或提交事务；unassigned 候选簇写 `temp/hub-auto-create/<session>.json`，无子 Hub 且通过稳定二分闸的超限 Hub 写 `temp/hub-auto-split/<session>.json`，已有子 Hub 的超限父 Hub写 `temp/hub-auto-redistribute/<session>.json`，不得把 `redistribute` 静默折叠成 `no_action`。120 秒超时返回可重试的 `maintenance.status=deferred` 与 `next_action=retry_hub_maintenance`，不得覆盖已完成文件的 `file_status`。主 Agent（非 API LLM）处理 canonical 定义与 redistribution handoff；程序继续负责 Scope 区分度、路由探针和落图。不达标候选静默进 backlog。
 - **去重门槛（3.1 dedup_check）**：标题相似度 > 0.95（`TITLE_DEDUP_GATE`）只产生候选，不单独确认重复；图扫描和 raw 目录扫描（预筛后读 paper.md 真实标题）均用此门槛。SHA-256 或 DOI/arXiv 一致可直接确认；缺少强标识时先完成 MinerU、normalized-text 与 locked bibliography 复核。仍未决才调用一次 `relation-id-v1`，且只能在程序候选中选择 `version|unrelated|ambiguous`，不能返回 duplicate、路径或 locator。
-- **语义槽四类客体校验（3.6 validate_semantics + graph_ingest add_knowledge_edges）**：`descriptive_phrase`（谓语结构/标点超长，**非阻断型**——2026-08-05 proposition 改革：命题谓词 object 作为 proposition 节点入图，不进 3.6b 修复；validator 对 subject 与 object 均查）、`bare_abbreviation`（含英文缩写但无括号释义；keyword 谓词查 object，自由边查 subject+object（跳过结构性谓词包含/相似——端点来自命题/概念,已在命题/keyword 谓词审计过,重复检查只对同一 proposition 多条包含边重复告警）,warning 携带 value(被标记文本)+field(subject/object),object 存真实客体(2026-08-24 修正:旧实现 field=subject 时把 subj_raw 误写入 object 致报告呈现伪自环);两层校验 2026-08-02/03 扩展;2026-08-06 语义改革：融合期 `_revisit_bare_abbreviations` 复查，resolve 到 keyword 的移除 warning，resolve miss 保留交 `resolve_abbreviations.py` 后置双层校验；2026-08-21 三段式消解：`ingest_paper._load_raw_abbr_map` 从 raw paper.md 正则提取 `Full Name (ABBR)` 配对，`_autofix_bare_abbreviations` 在 `step_validate_semantics` 开头自动补全精确匹配的裸缩写为 `Full(ABBR)` 写回语义槽，原文亦无定义才保留 warning）。2026-08-21 会议/文档摄入对齐论文：`non_blocking_issues` 从空元组改为 `("bare_abbreviation", "descriptive_phrase")`——这两类 warning 仍产生但不阻断写图（后置 alias 兜底 + raw 完整保真），Agent backend 不会因格式 warning 生成阻断 task；`citation_fragment`（MinerU 误建的参考文献残片，`is_citation_fragment` 检测「年份;:页码」格式跳过建节点，2026-08-02 新增）、`duplicate_line`（完全相同三角组行，`normalize_slots` 机械去重 + `step_validate_semantics` 兜底检出，2026-08-02 新增）。前两类仅报告，`citation_fragment` 跳过建图，`duplicate_line` 阻断到机械去重完成；均不触发额外模型调用。warning 带 `field`（subject/object）标记哪列出问题。
+- **语义端点与关系校验（shared）**：名称长度、标点及“基于/表示”等触发词不构成质量错误，实时 paper/common validator 与 graph writer 不再产生形态 `descriptive_phrase`；writer 只按明确命题/决策/包含角色及同批角色声明保留 proposition，审计共用该角色集合，关系顺序不改变身份。普通方法名保留原全称与缩写 alias。`bare_abbreviation` 仍经原文全称、同包名称和图 alias 消解，未解才报告且不消耗修订预算；明确命题/任务正文不因其中缩写进入概念维护。引用残片继续跳过建图，重复行继续机械去重；非法谓词、来源/引用与歧义门不放宽。图只收有独立导航/检索价值的关系，其他细节留于 Wiki/Raw，不要求全文逐句结构化。旧形态函数与历史报告仅兼容既有指标/实验，不作为新摄入质量依据，不迁移生产图或追加模型调用。
 - **局部修复匹配（`patch_semantic_lines`，3.6b）**：仅用于剩余的非机械阻断 warning。程序把所有问题编号后一次交给 `semantic-patch-v1`，再按 `(谓词, 原客体)` 和 `field` 定位，只替换对应列；目录外 ID、漏项、重复 ID、完整 Wiki/语义槽输出均拒绝。替换后全量复验，失败转 agent，不再调用第二个 Worker。
 - **共享 paper semantic contract**：`build_slots_prompt`（API）与 `build_agent_wiki_slots_prompt`（Agent combined）都注入 `build_paper_semantic_contract()` 的 `paper-semantic-v1`，backend 只改变上下文传递和输出组合，不改变图语义。概念谓词指向规范 concept，命题谓词保留完整 proposition，概念间关系只连接可独立指代的 concept；禁止恢复旧式“叙述节点 + 拆分边”四边展开。`LEGACY_SLOT_SECTIONS` 与 `CURRENT_SLOT_SECTIONS` 显式合并为 normalize 的兼容集合，禁止用重复赋值隐式覆盖。
 - **修补权限边界**：`semantic-patch-v1` 最多为单个 issue 返回 4 条完整三元组；Worker 不得生成 source locator、路径、作者、venue 或提交 Graph，程序负责应用、复验与提交。
@@ -895,8 +949,10 @@ python3 .scripts/graph_metrics.py tight_clusters
 ### 4.1 `.scripts/query_orchestrate.py`
 
 - **计算后收束（API-only）**：已有成功calculate结果时，正常及仅作答提示均指导复用返回值作答，允许合理舍入/等值百分比及引用原文数字；非必要数值扩写省略，必要的新数值通过既有calculate计算，工具结束时保留符号式并说明未算。无成功计算的会话不增加此指导，不新增状态、输出字段、模板替换、审核或重试。该规则不判定公式/归属/最终语义正确，效果按实际答案与完整成本验证。
-- **阅读索引与归属（API-only）**：提示中的read_options仅投影ref→action/input，不反复展示未读候选title；新检索结果全文、已读Raw/KU/计算正文和session原始映射保持。旧入口仍可执行，需重新比较已离开上下文的候选时按缺口重查。普通及仅作答分支共享简短归属指导：原文陈述以已读Raw为准，KU是解释、导航是线索，公式推导和算例标明为本次推导，保留典型/可能与适用范围。不新增语义校验、模型调用或必填字段；减少重复文本不保证归属正确或净提速。
-- **按缺口发现（API-only）**：明确来源/知识主题/跨类型关系分别优先source_search/knowledge_search/hybrid_recall，先看结果再补查；独立子问题可批量发现。候选evidence_preview可直接read_raw，完整条件或冲突按需knowledge_read。只调整现有规划指导，不硬删通道或自动读依据。
+- **阅读索引与归属（API-only）**：提示中的read_options投影ref→action/input，并保留已存的非空候选title，使发现结果离开上下文后仍能辨认入口。沿用至多80入口及签发时200字符标题上限；无标题旧映射仍可执行，answer-only仍隐藏工具入口。标题是不可信导航标签，不是已读证据、同源判定或相关性认证；新检索结果、已读Raw/KU/计算正文和session原始映射保持，不重查来源或保留完整候选摘录。普通及仅作答分支共享简短归属指导：原文陈述以已读Raw为准，KU是解释、导航是线索，公式推导和算例标明为本次推导，保留典型/可能与适用范围。不新增语义校验、状态、模型调用或必填字段；标签增加少量输入，是否减少误读与净提速按实际使用验证。
+- **导航展示压缩（API-only）**：成功且有合法candidates列表的Source/KU/hybrid/admin/wiki发现结果使用紧凑JSON，只移除JSON排版空白；候选顺序、摘录中的文字和空白、限制／版本／匹配信号／阅读入口及未知字段均完整保留，不合并重复候选。具体阅读／计算正文、失败结果和不支持的形态原样显示，共享工具输出、session结构及预算账不变；不新增展示编号、权限或模型调用。该改动只减少序列化开销，不认证答案语义或承诺整体提速。
+- **按缺口发现（API-only）**：明确文档/知识主题/跨类型关系分别优先source_search/knowledge_search/hybrid_recall；同一文档多槽位共用初始发现，读相关入口后按实际缺口补查，独立来源可批量。提示说明Source索引当前位于academic且含论文/非论文，纯事务可Source-only；admin_recall只查admin Wiki，domain是存储范围而非内容类别，未知时Wiki/hybrid可留空。hybrid留空包含公共导航及Source/KU，指定teaching/admin/business仅该域导航。候选evidence_preview可直接read_raw，完整条件或冲突按需knowledge_read。只替换现有规划说明，不硬删通道、不自动读依据或改变权限/预算；不能保证模型遵循或完整会话提速。
+- **失败阅读记录（API-only）**：visited_action_keys记录已尝试动作，继续阻止原样重复失败；visited_pages只登记成功read_section。缺少保留正文的重复动作提示“已尝试”，不将失败或旧会话的尝试称为已读；成功保留结果仍提示复用，修正后的参数可在原预算内执行。不新增重试、状态或自动补读，也不改写历史会话。
 - **模型失败边界（API-only）**：模型adapter恢复后仍失败、parsed决策不合法或answer为空白时，循环立即返回`model_error`，报告实际轮次、原始模型status和错误；session保存`model_error`停止原因及先前已读正文。失败响应不执行plan、不默认转为answer，也不标记sufficient；编排器不再追加模型恢复。此项只保证完成状态真实，不保证下一次生成成功或降低单次请求成本。
 - **按用途消费**：成功动作旁展示程序派生的navigation/source_material/knowledge/result短说明；错误或未知动作不冒充来源，正文自报usage不影响角色。已明确相关Raw地址可直接核对当前问题，避免为净化导航或补齐非关键字段继续检索；引用白名单、预算和停止机制保持。
 - **跨轮复用（API-only）**：`retained_results`随会话保存成功的具体Raw/KU/Wiki阅读和计算结果，后续提示补入未在上轮结果中出现的正文，每份只展示一次。搜索候选不累计，最新错误与拒绝仍显示；用途角色按实际动作派生，KU/Wiki/算术不升级为Raw依据。旧会话缺该字段时按空列表恢复，不从地址或日志摘要补造正文。复用原读取预算和轮次限制；再次传入正文的模型输入成本单独计量，不重复记作工具读取，也不宣称一定降低总token。
@@ -910,11 +966,13 @@ python3 .scripts/graph_metrics.py tight_clusters
 - **阅读编号（API-only）**：`read_options` 只从结构化工具返回的 Source/KU/Wiki 主入口及 KU evidence 建立至多 80 个会话内编号；`read_ref(ref)` 解析成原动作后，继续执行原 stage、去重、公共域范围和 Raw 绑定检查。编号及候选不是已读事实；存在编号不保证模型会选择正确入口。会话恢复保留映射，Agent/shared 查询工具不依赖该映射。
 - **有界计算（API-only）**：`calculate(operation,operands)` 仅在 evidence/continue 支持 sum、product、difference、quotient 和等长向量 sum_products；使用 34 位十进制精度，拒绝非有限值、超限及形状不符，不执行表达式或代码。结果返回输入、实际长度、分项及结果，但不登记 Raw citation，不认证公式选择、科学适用性或最终文字复述。模型仍须读原文确认公式；计算结果只验证所给输入的算术。
 - **效果边界**：完整契约和阅读编号会增加上下文，计算可能增加决策轮次；按最终用途质量和实际总成本验收。机械回归通过不代表模型使用稳定，也不证明 token 预算最优。
-- **引用映射**：API session 的 `read_sources` 同时保留已读 locator 与 `source_locator` 确定性确认的原件路径；读取受管 Markdown companion 后，citation contract 允许引用该原件路径，不把 companion 伪装成另一份事实来源。
+- **引用映射**：API session 的 `read_sources` 同时保留已读 locator 与 `source_locator` 确定性确认的原件路径；读取受管 Markdown companion 后，citation contract 允许引用该原件路径，不把 companion 伪装成另一份事实来源。 同时接受被单个已读范围完整包含的同路径文本行／PDF页子范围（如已读L24–L43后引用L26）；复用source_locator解析，不合并跨段或猜测路径、版本。裸文件白名单不授权任意新片段，标题及文本companion页码仍只按精确白名单匹配；该检查只确认阅读范围，不认证答案语义。
 - **注册派生**（v2）：`_ACTION_SIGS` 从已接入的 `query_actions` 函数签名派生 action→参数清单；API 局部工具 read_ref/calculate 显式补入。清单驱动 `_build_step`（输入组装）、`ALLOWED`（合法性白名单）、按 stage 过滤的 `allowed_next_actions`、去重 set 和 `--action choices`。新增动作需确认签名、stage 和输入契约；已有动作参数变更由签名同步。
 - **不要**：直接自由编造长动作列表绕过 `intent_to_plan` 的白名单。
 
 ### 4.2 `.scripts/query_actions.py`
+
+- **联合发现阅读入口（shared）**：有引用的 capsule 保留原精确章节；缺 capsule 时复用同次 Wiki 扫描文字与现有章节选择器，返回实际存在的 Navigation 或子章节。缺少可读章节时不生成 read_action/read_input，不再虚构 Navigation。Source 候选在哈希绑定校验后可用开头 H1 显示未认证标题，保留文件名与原排名信号；不改 Raw、索引或来源回执，不新增模型调用。
 
 - **用途回执**：`execute`在成功结果外层附`usage`，原工具text保留；wg envelope同样标记，DSH文本适配器在JSON外层或原文本前交付短说明。存储正文不写分类标记；完整KU的knowledge与检索摘录的navigation不同，分类不代表真实性认证。规则集中在`artifact_usage.py`，共享提示面纳入工程契约。
 - **发现摘录**：Source及KU/Question通道复用`lexical_relevance.excerpt`，在原700字符上限内展示查询命中附近的连续原文；完整片段排名、身份与读取入口保持。`excerpt_span`为相对完整候选正文的零起点、右端不包含字符偏移，`excerpt_truncated`标明省略；无正文命中则用前缀。纯字面展示不保证条件完整，也不登记Raw证据，仍需沿原入口读取核验。
@@ -942,6 +1000,7 @@ python3 .scripts/graph_metrics.py tight_clusters
 - **图片停止规则**：`read_raw` 对图片只读取同 stem companion，不解码图片或调用视觉能力；companion 片段满足文本答案槽位后即停止。需要视觉语义时由宿主转入独立视觉流程，不把视觉能力注册进 query action 或 CitationGuard 链。
 - **Hub 路由工具**：`hub_route` 返回论文定位句→Scope 候选及 floor 决策（margin 已移除）；`hub_inspect` 返回 Scope、keyword/proposition/People 类型化成员和 split candidate。两者只读，不向弱 LLM 暴露 membership 写入、merge 或生命周期能力。`wiki_recall` 搜 title + Navigation + 论文方向定位，不读旧 Hub 关键词段。
 - **Wiki 召回**：每次每个范围内 Wiki 文件只读取一次，`hub_semantics.read_paper_profile(page,text=loaded_text)` 复用已校验文本并沿用 section/citation 解析器；不建缓存或索引。图中的规范 title、alias、status 保留，完整标签→标签短语→导航短语→词项召回依次排序，同档按不同词项覆盖、标签命中数、path 稳定排序；重复提及不加分，`%/_/反斜杠` 不作为 SQL 通配符。返回 `match_kind/matched_terms/term_coverage` 只解释词汇导航，不确认身份或事实；文件全文被机械读取，但 Content 不参与该评分，事实仍下钻 Raw。`hybrid_recall` 仍只消费排名做 RRF，不混加这些词汇分数。
+- **Wiki章节入口**：wiki_recall/admin_recall在排名后给实际存在的章节附semantic_address和read_action/read_input，API自动沿既有机制产生R阅读编号；优先复用best_cited_section，缺少引用节时选择实际Navigation或子章节，缺文件/子章节则不造入口。候选选择复用同次范围校验后的扫描文本，仅在调用内保留；完整扫描文本不进入候选输出，不新增磁盘读取、模型、持久缓存或事实认证，原排序/数量/private边界保持。裸Wiki地址的读取错误显示真实可用章节；read_section和wiki_context均接受page#section或显式section，不隐式返回全文。
 - **版本准入**：`wiki_recall/admin_recall/hybrid_recall` 在排名/top-k 前默认排除图或 frontmatter 为 deprecated 的页；direct、graph_fallback、hybrid 的直接图命中和邻接页使用同一准入。联合召回复用 `_wiki_recall_data` 的同次页面元数据，不重扫全库；邻接页在原有行预算前排除废弃页，其他遍历预算不放宽。图 status 保留，磁盘状态另报 page_status，superseded_by 仅作版本导航。仅显式历史请求传 `include_deprecated=True`（布尔值或 true/false 字符串），lineage 不自动开启；Agent execute、API 工具/意图计划和 `wg.py hybrid-recall --include-deprecated` 贯通此开关。
 - **联合召回（N3）**：`hybrid_recall(query,intent,domain,topk,include_deprecated=False)` 复用 Wiki/Graph 的 weighted RRF 导航排名，以共享 lexical_relevance 的完整短语/整词、不同词项和标题覆盖优先排序，再融合 Source、KU/Question 的通道名次。Source/KU 信号用完整候选文字计算后才截短预览；lexical_match 不是事实置信度。返回 `unified-recall-v1`，每项有 kind 与 read_action/read_input，原 Wiki capsule/semantic_address 保留；缺图时 Wiki 文件、来源和 KU 可独立发现，按 channels 披露问题。Source 片段按来源解析版本分组，不重复计票；所有结果只用于发现。仅 academic/公共跨域启用来源/KU 路，其他域/private 不读该数据。旧 Wiki source_links 是 frontmatter 文档来源，不冒充章节 raw_citations。查询不触发摄入或重建。详见 [N3 契约](unified-retrieval.md)。`wiki_context` 仍为独立 Wiki/Graph 下钻工具。
 
@@ -962,6 +1021,25 @@ python3 .scripts/graph_metrics.py tight_clusters
 - `inspect` 和 code-library kind=run 只读校验版本、输入/spec 和产物；源码/依赖变化返回 stale，不重新执行。
 - 当前实现覆盖 TT 前向与伴随局部一致性，不含 MNIST 训练；源码公式映射见共享库 docs/TENSOR_TRAIN.md。
 - 验证：`test_code_run.py`、`test_code_library.py`、共享数值测试；完整契约见 `operations/CODE_RUN.md`。
+
+### 4.2c `.scripts/paper_impact.py` — 单篇论文第三方评价与影响证据
+
+- 入口：`route.py --capability paper-impact`、`wg.py paper-impact`。共享内核负责检索快照、双通道阅读排序、库内核对、Raw 定位校验和报告；贡献与评价语义由当前宿主 Agent 完成，无模型 API/DSH 回退。
+- 复用 citing-papers 的发现与去重内核，接受通用清单离线导入；`init/discover/import` 建档并保存有时间、来源、范围与完整性的施引文献批次；只 discover 访问固定 OpenAlex，失败与空结果区分。导入是发现线索，不能替代 Raw。
+- `prepare --phase configure` 维护贡献和可解释作者/期刊偏好；`rank --view author|journal|combined`、`select` 给出阅读与摄入建议。严格自身书目匹配，不把正文引用 DOI 当作本篇身份。
+- `prepare --phase evidence` 生成 agent-task-v1；`--source CID=Raw-path` 可从已匹配版本中显式选载体。`check/commit` 校验原文、引用映射、贡献、来源哈希和任务版本；共同引用/部分阅读保留限定，未知独立性不升级。
+- `report` 在 `projects/paper-impact/<id>/` 输出 Markdown/JSON 证据集，重新核验来源漂移、贡献变化，区分阅读排序与证据排序。temp 和检索快照不是事实源；不写 Raw/Wiki/Graph、不自动摄入或外发。
+- evidence review 可带 `presentation`：Agent 写申报段落/PPT 短句并关联原始 occurrence 索引；共享内核校验可用性、人物稳定 ID 和带日期的 Raw 身份/平台事实，一并绑定哈希。报告首节按施引论文聚合 `application_summary`，保留限定；旧结果只前置已有审核表述，身份来源漂移后不继续展示。
+- configure 作者可引用现有 `academic/wiki/authors/` 下 people 页的 `impact_profile`；奖项、院成员、学会 Fellow、任职、机构分别记载。程序绑定 ID、页面/Raw 哈希，来源漂移使资历和相关初筛建议失效；人物页仍由原摄入巩固流程创建。可选 screening 记录人物/机构/期刊依据、标题相关性及 read/hold/exclude 理由，绑定候选书目指纹；不自动改变 selection，不按固定篇数扩充，不增加模型/API 调用。
+- 协议与完整配方：`operations/PAPER_IMPACT.md`；验证：`test_paper_impact.py`、WG、Agent task、功能目录与工程图。
+
+### 4.2d `.scripts/citing_papers.py` — 可复用施引文献获取
+
+- 入口：`route.py --capability citing-papers`、`wg.py citing-papers init/fetch/import/list/status/export`。shared 确定性 Python 接口独立于评价任务，无语义模型或 DSH 依赖；只有 fetch 联网。
+- 独立集合位于 `projects/citing-papers/<id>/`，保存有来源、范围、时间、完整性和错误的批次；按 DOI/稳定来源 ID 去重，支持增量和分页查看，不以题名猜测版本合并。
+- 导出 `citing-papers-import-v1` 历史并集，包含逐批 provenance 和逐条观察时间，顶层不冒称当前全量覆盖。paper-impact 可离线导入；旧导入协议和 paper_impact_discovery 模块保持兼容。
+- `discover/imported/merge_batch` 为共享算法，既有评价流程直接调用；仅获取题录/链接，不下载/摄入全文，不写 Raw/Wiki/Graph 或自动判断评价。
+- 契约与示例：`operations/CITING_PAPERS.md`；验证：`test_citing_papers.py`、`test_paper_impact.py`、WG/功能目录/工程图。
 
 ### 4.3 `.scripts/query_graph.py`
 
@@ -1025,6 +1103,8 @@ python3 .scripts/graph_metrics.py predicates
 python3 .scripts/graph_metrics.py tight_clusters
 python3 .scripts/graph_metrics.py consolidation --json
 ```
+
+- **历史形态观察**：`unsplit_phrases` 按需保留；`all` 不扫描，仅提示入口。长名称或缺少包含边不计为缺陷/修复待办，不自动要求拆分。实际检索歧义、来源不可达与关系错误仍按原规则检查。
 
 - **后续**：把孤岛视为需诊断的缺口；把簇和 consolidation 输出视为 Agent 审核候选，不自动创建或更新 Wiki/Graph。
 
@@ -1209,7 +1289,8 @@ python3 .scripts/test_presentation_delivery.py --render
 - `inbox_state.py`、`inbox_finalize.py`：前者以同目录临时文件 + fsync + 原子替换保存单项事务状态，拒绝未知状态，并按声明式图复验所有前向与恢复转换；pending transition 只承载审计原因，不能自行授权跳级。`completed`/`duplicate_found` 自动保存 `verification-receipt-v1`，绑定稳定状态、转换轨迹、validator 回执与已声明最终产物哈希，并提供只读 operation view/receipt 重算；它证明协议闭合与产物绑定，不证明事实蕴含。后者以 manifest 原子复制 raw/wiki 并返回落位回执。`inbox_state.py --summary` 只读聚合有效事务及其 canonical ExecutionEvent。状态中的其他 `receipt` 指向具体 `temp/inbox-receipts/` JSON；所有回执用于恢复、哈希审计和落位证明，不是知识来源。
 - `dsh/ingest_tools.py`：API 控制循环的受限工具面；`ingest_document_file` 接受 `entrypoint=inbox`，`ingest_document_resume` 只恢复既有事务并透传源绑定 OCR 回执或本次远程 OCR 授权。guard 允许安全中文事务 ID，拒绝路径分隔符和 `..`。
 - `api_ingest.py`：API 关键词输出必须是白名单 `term` 与单一 `evidence_id` 的配对；只有程序验证后的术语才进入 `--semantic-output` 并可供 `graph_ingest.py ingest --semantic` 使用。
-- `semantic_recovery_eval.py`：首个 Sub-Agent 任务试卷适配器。`--validate` 只校验版本化试卷、case/issue 结构与模型路由策略，不调用模型；`--run --model <model>` 才显式执行并把脱敏报告写入 `temp/agent-evals/`。每类 specialist 必须维护独立 capability/regression cases 和任务特定 oracle，同时统一记录 outcome、issue coverage、abstain、安全违规、turn/tool/model-call、token、延迟、重复动作、runtime hash 与 exam hash。生产失败只有完成脱敏、人工定论和最小证据化后才能晋升为 regression case。报告不自动修改 preferred/fallback、`.env` 或 runtime；当前文本 Agent 固定 `GLM-5.3-Flash`，GPT 系列排除，状态为 `pending_evaluation`。
+- `semantic_recovery_eval.py`：首个 Sub-Agent 任务试卷适配器。`--validate` 只校验版本化试卷、case/issue 结构与模型路由策略，不调用模型；`--run --model <model>` 才显式执行并把脱敏报告写入 `temp/agent-evals/`。每类 specialist 必须维护独立 capability/regression cases 和任务特定 oracle，同时统一记录 outcome、issue coverage、abstain、安全违规、turn/tool/model-call、token、延迟、重复动作、runtime hash 与 exam hash。生产失败只有完成脱敏、人工定论和最小证据化后才能晋升为 regression case。报告不自动修改 preferred/fallback、`.env` 或 runtime；全局文本子Agent默认仍为 `GLM-5.3-Flash`；语义恢复 profile 可独立指定 text_model。2026-11-04 用户授权 EV 限定试用，常规生成仍为 FlashX；GPT 系列排除策略保持。
+- **专项恢复预算与模型隔离（2026-11-04）**：`SemanticRecoveryAgent` 调用 `call_json(..., allow_profile_fallback=False)`，专用候选失败不退回主模型；无专用配置仍沿用主模型。请求数与 token 累计所有 history（无 history 的实际响应按一次请求计），下一请求前检查次数和时间余额，timeout 按余额收紧。短 source/wiki 全量纳入已有摘录预算；长文本补充英文/数字子词定位，不凭中文零匹配判定原文缺证。abstain 协议显式保留 `replacement_lines: []`，validator 不放宽。评测报告分开统计精确题目通过、自主修复、正确弃答、未解决与总请求成本，结果不自动启用路由；真实草稿仍必须通过当前完整 validator。普通文档负责人证据错误仅按对象唯一定位为 predicate，明确可按原文纠正角色并保持主体/客体；歧义与缺证继续交接。
 - `weak_model_governance_eval.py`：离线运行版本化合成任务协议试卷，直接覆盖生产 JSON parser、semantic proposal/decision schema、Knowledge IR evidence gate、只读 Agent tool registry 和 `call_json` fallback history。测试使用内存伪 provider、关闭 ExecutionEvent 落盘，报告固定声明零网络与零持久写入；它只证明协议防线按预期拒绝或隔离弱输出，不评价真实模型语义质量，也不修改路由。
 - `e1_experiment.py`：ASKS E1 的隔离实验 harness。Phase L 的 `run-lock.json` 永久绑定 frozen manifest、fresh source-local bundles 与 LLM 产物；Phase G 必须另用 `freeze-fusion-lock` 绑定 Phase-L lock/audits/全部 bundle 哈希、graph/Hub code、embedding、阈值、隔离路径与 Hub Agent gate。正式 `init-graph`/`fuse-graph` 默认使用 `runs/<phase-l-run-lock-prefix>/` 下的 graph DB、fusion ledger、embedding cache、derived pages、gate inputs 和 snapshots；`--shakedown` 保留旧实验根。Hub 候选缺完整 hash-bound gate 时返回 `agent_required`，不得自动创建；显式 reject 仅在 step-independent candidate signature（完整成员与候选结构，score 三位小数归一）相同的后续步骤确定性复用，结构一变重新 gate。Phase-G lock 变化从 G0 重启但不重跑 Phase L。`promote-main` 默认只生成 plan；显式 `--apply` 才能把 frozen Wiki/semantic 编译结果合并到生产 Wiki/graph。Plan 绑定 promotion 代码、fusion-lock、manifest、审计 override、56 份 bundle/local-units、prepared Wiki、目标 Wiki 和生产图逻辑哈希；apply 逐篇备份、校验、写回执并可从连续 completed 回执恢复，单篇失败自动回滚，最终图校验失败整批回滚。Production Raw 只读，fresh locator 必须唯一重映射到既有 Raw；身份对齐只用 exact-only 规则和哈希绑定 override，promotion 禁止调用 LLM/embedding。冻结的旧式论文方向槽不写入生产图，保留并按 Wiki 定义刷新生产库已有合法 Hub 边。
 
@@ -1375,3 +1456,11 @@ python3 .scripts/visual_to_editable_ppt.py <figure.png|document.pdf> \
 - **混排与审阅闭环**：composition 复用科学 claims 与有限图元，texts 作为唯一可见文案，不把四项语义职责锁成四框；add-asset 冻结本展板 PNG/JPEG，显式 cover 裁切保留原字节。science_exhibit_composition.py 负责协议与资产；science_exhibit_review.py 复用 review 做 prepare-review、原 feedback 中的 record-review 取舍和同源正式成品 compare，不新增模型控制循环或状态库。
 - **交付**：成品及 manifest 为待审草稿，公开候选不默认带内部 Raw locator/原文。正式混排导出可编辑 PPTX、同源 PDF/PNG，回读文本、图像与裁切，报告有效 DPI；科学/视觉/用户接受/公开许可各自独立。无任意模板、自动公开授权或人工 PPTX 无损回导；不写 Raw/Wiki/graph.db，不隐式远程调用。
 - **验证**：`python3 .scripts/test_science_exhibit.py`、`python3 .scripts/test_science_exhibit.py --render`、`python3 .scripts/test_science_exhibit_workflow.py`、`python3 .scripts/test_science_exhibit_workflow.py --render`、`python3 .scripts/function_registry.py validate --runtime`、`python3 .scripts/engineering_graph.py validate`。
+
+## Shared 平台兼容
+
+`platform_compat.py` 集中提供文件锁、受保护打开、刷盘、协议相对路径与受管 Python UTF-8 I/O。Windows 以 LockFileEx 保留共享/独占/非阻塞语义，错误原样传播；受保护打开拒绝重解析点并校验最终句柄路径。POSIX 保留 fcntl/O_NOFOLLOW。Windows 目录 fsync 明确不支持，不能声明等价的断电持久性；文件刷盘错误不得被忽略。
+
+WG、Agent task 与安装 CLI 使用相同 UTF-8 子进程契约；不要把原生外部程序套入 Python 协议。协议相对路径接受 Windows 分隔符，拒绝盘符、UNC、设备路径、ADS 和父级跳转。PPT ZIP 内部路径统一 PurePosixPath。详细契约见 `platform-compatibility.md`；回归入口为 `test_windows_compat.py`，`--render` 要求真实 LibreOffice。Windows 原生结果以 `.github/workflows/platform-compat.yml` 为准，本机 POSIX 测试不能替代它。
+
+视觉 transport 支持 `VISUAL_QA_API_PATH` 与版本前缀自动识别；接口变更参与缓存绑定。PPT 内容稀少/符号字体仅增加非事实、非阻断的复核提示，保留视觉回执及真实执行者。

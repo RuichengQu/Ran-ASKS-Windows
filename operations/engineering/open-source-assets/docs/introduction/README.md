@@ -346,3 +346,100 @@ sources, Raw, local provenance and runtime records remain excluded. The manual
 Pages workflow deploys the generated site. This is a compatible MINOR update;
 frozen paper artifacts stay unchanged. The PDF retains its 29 reviewed pages
 and appends the same dated update for printing.
+
+The 2026-11-03 `v0.22.1` PATCH adds all 11 completed ASKS popular-science
+articles as individual Gallery works, bringing the collection to 14. Full
+illustrated PDFs, labeled page previews, section bookmarks, article filtering
+and related-work links support reading; concise descriptions identify the
+functions actually used to make each work. Historical article claims retain
+their original version context, and no unverified WeChat publication dates are
+asserted. Only exact-approved final files are public. The PDF keeps its 30
+reviewed pages and appends the same dated Gallery update. Scientific workflows,
+public APIs and frozen paper artifacts remain unchanged.
+
+The 2026-11-03 `v0.22.2` documentation PATCH makes the Gallery entry prominent
+near the top of both READMEs with a linked heading, a preview of three selected
+works and an explicit browse link. Readers open the standalone Gallery for full
+artifacts, downloads and concise capability descriptions. The entry avoids a
+fixed work count. The PDF retains its 31 reviewed pages and appends the same
+navigation guidance; public APIs and frozen paper artifacts are unchanged.
+
+
+The 2026-11-03 `v0.23.0` MINOR adds managed meeting-name confirmation and
+bounded record repair, with complete-draft recovery and separate student-file
+eligibility. It also improves reading entries, citation subspans, explicit KU
+section selection and host-Agent academic-writing profiles. The Gallery keeps
+its 14 approved works and links current documentation; original work claims
+retain their historical context. The Markdown and appended normalized PDF pages
+carry the same update. Whole-ingestion speedup and broad semantic-quality gains
+remain unverified; frozen paper artifacts are unchanged.
+
+2026年11月3日的 `v0.23.0` 按兼容新增能力发布，增加会议姓名确认、失败记录局部修复
+及完整草稿续跑，区分人物身份与学生档案适用性；同时改进阅读入口、引用子片段、
+KU显式章节选择和宿主Agent学术写作规范。Gallery保留14件已批准作品，并提供当前
+系统说明入口，历史作品主张不改写。Markdown与追加并标准化的PDF页面同步；
+完整摄入提速和大语料语义收益尚未证实，冻结论文产物不变。
+
+The 2026-11-05 `v0.24.0` update covers local RIS/BibTeX matching, bounded free
+publication metadata lookup, complete windowed long-document intake, selective
+PPTX visual reading and failure-triggered API recovery within existing budgets.
+One matched local bibliography record is sufficient; formal publication and
+year-level metadata are preferred. Length-based node warnings are optional,
+while evidence checks remain. The Markdown and appended PDF page share the
+same update; frozen paper artifacts and historical Gallery works are unchanged.
+
+2026年11月5日的 `v0.24.0` 更新包含本地 RIS/BibTeX 匹配、免费发表信息查询、
+长文完整分窗摄入、PPTX 按需视觉识读，以及原预算内由校验失败触发的 API 恢复。
+一份匹配书目即可，优先正式发表信息并记录年份；长句观察可选，证据检查保留。
+Markdown 与 PDF 追加页采用同一补充；冻结论文产物与历史 Gallery 成品保持原状。
+
+The 2026-11-05 `v0.24.1` patch clarifies model choice: users select an ingestion
+LLM and a recovery subagent LLM. FlashX/EV identify a personal setup, not required
+models. Generation and proposition extraction inherit the chosen ingestion LLM
+in the examples; separate stage overrides remain optional. The last PDF page
+is corrected from the same Markdown; its preceding 33 pages are retained.
+
+2026年11月5日的 `v0.24.1` 修正模型选择说明：用户指定摄入 LLM 与兜底子 agent LLM，
+FlashX/EV 仅是个人配置，不构成强制要求。示例中的生成与命题抽取继承所选摄入模型，
+阶段专用覆盖仍可选。PDF 最后一页按同一 Markdown 更正，前33页保持。
+
+The 2026-11-06 `v0.25.0` update adds contribution classification and importance
+scoring with separate evidence strength, persistent citing-paper collections,
+and Raw-bound third-party impact assessment. Repository-owned skills and
+research templates support portable initialization and recovery; installed
+runtimes and actual work instances remain excluded. Shared platform primitives
+gain a Windows/Linux/macOS CI matrix, without certifying every workflow or
+third-party Agent host. Intake diagnostics and source-footnote guidance improve,
+and Gallery adds an 11-slide physics talk, bringing the collection to 15 works.
+These compatible capabilities warrant a MINOR increment. The PDF retains the
+preceding 34 reviewed pages and appends the same update as the Markdown;
+frozen paper artifacts remain unchanged.
+
+2026年11月6日的 `v0.25.0` 新增贡献分类、重要性评分与独立证据强度评价，引用论文
+持续集合，以及绑定 Raw 的第三方影响评价。仓库内 skill 与研究模板支持可移植的
+初始化和恢复，已安装运行环境与真实工作实例仍排除。共享平台基础操作新增
+Windows、Linux、macOS CI 矩阵，不认证所有工作流或第三方智能体宿主。摄入改进
+失败详情与来源脚注指引；Gallery 新增11页物理学术报告，作品增至15件。兼容新增
+能力按 MINOR 发布；PDF 保留前34页并追加与 Markdown 相同的更新，冻结论文产物不变。
+
+The 2026-11-06 `v0.25.1` patch addresses initial platform CI failures: managed
+Python decoding errors propagate on Windows, LibreOffice discovery tolerates
+missing home information, and token-budget tests receive their analysis
+dependencies. Core requirements and the immutable `v0.25.0` tag are retained.
+The PDF's last page adds the same correction; its first 34 pages are preserved.
+
+2026年11月6日的 `v0.25.1` 修复首次平台 CI 暴露的 Windows 解码异常传播、主目录
+不可用时的 LibreOffice 查找及测试分词依赖缺失问题。Core 要求与不可变的 `v0.25.0`
+标签保留；PDF 最后一页补入相同说明，前34页保留。
+
+The 2026-11-06 `v0.25.2` update makes the maintained scope explicit: the main
+repository publishes and validates macOS only, and both CI workflows use macOS.
+Earlier Windows/Linux experiments are historical, not ongoing release gates.
+Portable skills and resumable work remain repository-owned and available to
+capable Agent hosts. The final PDF page adds the same scope note; earlier pages
+and immutable version tags are retained.
+
+2026年11月6日的 `v0.25.2` 明确主仓库只负责 macOS，发布和运行时 CI 均使用 macOS。
+此前 Windows/Linux 调查保留为历史记录，不再是活动发布门槛；仓库内 skill 与持续
+工作仍支持具备所需能力的智能体调用和接续。PDF 最后一页补入相同范围说明，
+保留此前页面和不可变版本标签。

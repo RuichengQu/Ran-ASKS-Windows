@@ -321,7 +321,7 @@ def write_release_provenance(destination: Path, manifest: dict, *, source_commit
         "pdf_render_health": pdf_health,
     }
     (destination / PROVENANCE_PATH).write_text(
-        json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+        json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True) + "\n", encoding="utf-8", newline="\n"
     )
 
 
@@ -435,6 +435,8 @@ def projected_engineering_graph(destination: Path) -> dict:
             return True
         if path == PUBLIC_GRAPH_PATH:
             return True
+        if path.startswith("projects/_templates/") and node.get("kind") == "template":
+            return (destination / path).exists()
         if path.startswith("projects/") or path.startswith(".project/"):
             return False
         return bool(node.get("optional", False)) or (destination / path).exists()
@@ -471,7 +473,7 @@ def write_projected_engineering_graph(destination: Path) -> None:
     target.write_text(
         yaml.safe_dump(projected_engineering_graph(destination), allow_unicode=True,
                        width=100000, sort_keys=False),
-        encoding="utf-8",
+        encoding="utf-8", newline="\n",
     )
 
 

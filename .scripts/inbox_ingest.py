@@ -19,6 +19,7 @@ REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / ".scripts"))
 import inbox_state
 import trash_util
+from platform_compat import python_env
 
 
 def repo_path(value: str, label: str) -> Path:
@@ -29,7 +30,8 @@ def repo_path(value: str, label: str) -> Path:
 
 
 def run(command: list[str]) -> str:
-    result = subprocess.run(command, cwd=REPO, text=True, encoding="utf-8", errors="replace", capture_output=True)
+    result = subprocess.run(command, cwd=REPO, text=True, encoding="utf-8", errors="replace", capture_output=True,
+                            env=python_env())  # Windows: child must also write UTF-8
     if result.stdout:
         print(result.stdout, end="")
     if result.stderr:

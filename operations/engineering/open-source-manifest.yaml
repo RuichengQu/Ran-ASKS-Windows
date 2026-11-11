@@ -21,6 +21,15 @@ include:
   - gallery/works/mpe-academic-talk/preview-10.webp
   - gallery/works/mpe-academic-talk/talk.pdf
   - gallery/works/mpe-academic-talk/talk.pptx
+  - gallery/works/layer-edelstein-academic-talk/README.md
+  - gallery/works/layer-edelstein-academic-talk/cover.webp
+  - gallery/works/layer-edelstein-academic-talk/metadata.json
+  - gallery/works/layer-edelstein-academic-talk/preview-01.webp
+  - gallery/works/layer-edelstein-academic-talk/preview-03.webp
+  - gallery/works/layer-edelstein-academic-talk/preview-05.webp
+  - gallery/works/layer-edelstein-academic-talk/preview-08.webp
+  - gallery/works/layer-edelstein-academic-talk/talk.pdf
+  - gallery/works/layer-edelstein-academic-talk/talk.pptx
   - gallery/works/bilingual-academic-cv/README.md
   - gallery/works/bilingual-academic-cv/cover.webp
   - gallery/works/bilingual-academic-cv/cv-en.pdf
@@ -28,6 +37,72 @@ include:
   - gallery/works/bilingual-academic-cv/metadata.json
   - gallery/works/bilingual-academic-cv/preview-en.webp
   - gallery/works/bilingual-academic-cv/preview-zh.webp
+  - gallery/works/asks-introduction/README.md
+  - gallery/works/asks-introduction/article.pdf
+  - gallery/works/asks-introduction/cover.webp
+  - gallery/works/asks-introduction/metadata.json
+  - gallery/works/asks-introduction/preview-01.webp
+  - gallery/works/asks-introduction/preview-04.webp
+  - gallery/works/asks-01-conversation-as-interface/README.md
+  - gallery/works/asks-01-conversation-as-interface/article.pdf
+  - gallery/works/asks-01-conversation-as-interface/cover.webp
+  - gallery/works/asks-01-conversation-as-interface/metadata.json
+  - gallery/works/asks-01-conversation-as-interface/preview-01.webp
+  - gallery/works/asks-01-conversation-as-interface/preview-03.webp
+  - gallery/works/asks-02-knowledge-drift/README.md
+  - gallery/works/asks-02-knowledge-drift/article.pdf
+  - gallery/works/asks-02-knowledge-drift/cover.webp
+  - gallery/works/asks-02-knowledge-drift/metadata.json
+  - gallery/works/asks-02-knowledge-drift/preview-01.webp
+  - gallery/works/asks-02-knowledge-drift/preview-03.webp
+  - gallery/works/asks-03-agent-needs-wiki/README.md
+  - gallery/works/asks-03-agent-needs-wiki/article.pdf
+  - gallery/works/asks-03-agent-needs-wiki/cover.webp
+  - gallery/works/asks-03-agent-needs-wiki/metadata.json
+  - gallery/works/asks-03-agent-needs-wiki/preview-01.webp
+  - gallery/works/asks-03-agent-needs-wiki/preview-02.webp
+  - gallery/works/asks-04-tokens-llms-agents/README.md
+  - gallery/works/asks-04-tokens-llms-agents/article.pdf
+  - gallery/works/asks-04-tokens-llms-agents/cover.webp
+  - gallery/works/asks-04-tokens-llms-agents/metadata.json
+  - gallery/works/asks-04-tokens-llms-agents/preview-01.webp
+  - gallery/works/asks-04-tokens-llms-agents/preview-03.webp
+  - gallery/works/asks-05-prompts-as-work-rules/README.md
+  - gallery/works/asks-05-prompts-as-work-rules/article.pdf
+  - gallery/works/asks-05-prompts-as-work-rules/cover.webp
+  - gallery/works/asks-05-prompts-as-work-rules/metadata.json
+  - gallery/works/asks-05-prompts-as-work-rules/preview-01.webp
+  - gallery/works/asks-05-prompts-as-work-rules/preview-03.webp
+  - gallery/works/asks-06-agent-development-collaboration/README.md
+  - gallery/works/asks-06-agent-development-collaboration/article.pdf
+  - gallery/works/asks-06-agent-development-collaboration/cover.webp
+  - gallery/works/asks-06-agent-development-collaboration/metadata.json
+  - gallery/works/asks-06-agent-development-collaboration/preview-01.webp
+  - gallery/works/asks-06-agent-development-collaboration/preview-03.webp
+  - gallery/works/asks-07-asks-first-use/README.md
+  - gallery/works/asks-07-asks-first-use/article.pdf
+  - gallery/works/asks-07-asks-first-use/cover.webp
+  - gallery/works/asks-07-asks-first-use/metadata.json
+  - gallery/works/asks-07-asks-first-use/preview-01.webp
+  - gallery/works/asks-07-asks-first-use/preview-04.webp
+  - gallery/works/asks-08-agent-tool-registry/README.md
+  - gallery/works/asks-08-agent-tool-registry/article.pdf
+  - gallery/works/asks-08-agent-tool-registry/cover.webp
+  - gallery/works/asks-08-agent-tool-registry/metadata.json
+  - gallery/works/asks-08-agent-tool-registry/preview-01.webp
+  - gallery/works/asks-08-agent-tool-registry/preview-03.webp
+  - gallery/works/asks-09-persistent-work/README.md
+  - gallery/works/asks-09-persistent-work/article.pdf
+  - gallery/works/asks-09-persistent-work/cover.webp
+  - gallery/works/asks-09-persistent-work/metadata.json
+  - gallery/works/asks-09-persistent-work/preview-01.webp
+  - gallery/works/asks-09-persistent-work/preview-04.webp
+  - gallery/works/asks-10-graph-model/README.md
+  - gallery/works/asks-10-graph-model/article.pdf
+  - gallery/works/asks-10-graph-model/cover.webp
+  - gallery/works/asks-10-graph-model/metadata.json
+  - gallery/works/asks-10-graph-model/preview-01.webp
+  - gallery/works/asks-10-graph-model/preview-03.webp
   - VERSION
   - pyproject.toml
   - uv.lock
@@ -37,6 +112,7 @@ include:
   - AGENTS.md
   - .env.example
   - .gitignore
+  - .github/workflows/platform-compat.yml
   - .github/workflows/public-release.yml
   - .github/workflows/gallery-pages.yml
   - preprocess.py
@@ -48,6 +124,26 @@ include:
   - .codex/skills/manuscript-diagnosis/agents/openai.yaml
   - .codex/skills/manuscript-diagnosis/scripts/diagnosis_preflight.py
   - .codex/skills/manuscript-diagnosis/scripts/test_diagnosis_preflight.py
+  - .codex/skills/academic-abstract/SKILL.md
+  - .codex/skills/academic-abstract/agents/openai.yaml
+  - .codex/skills/manuscript-improvement/SKILL.md
+  - .codex/skills/manuscript-improvement/agents/openai.yaml
+  - .codex/skills/manuscript-evaluation/SKILL.md
+  - .codex/skills/manuscript-evaluation/agents/openai.yaml
+  # Reusable project initialization only; never include projects/**.
+  - projects/_templates/research/AGENTS.md
+  - projects/_templates/research/README.md
+  - projects/_templates/research/schema.yaml
+  - projects/_templates/research/notes/status.md
+  - projects/_templates/research/codes/README.md
+  - projects/_templates/research/codes/docs/README.md
+  - projects/_templates/research/codes/docs/PHYSICS.md
+  - projects/_templates/research/codes/experiments/README.md
+  - projects/_templates/research/codes/analysis/README.md
+  - projects/_templates/research/codes/tests/README.md
+  - projects/_templates/research/codes/formulas/.gitkeep
+  - projects/_templates/research/manu/.gitkeep
+  - projects/_templates/research/outputs/.gitkeep
   - agents/**
   - dsh/**
   # Generic host instructions live under operations; local memory remains excluded.
@@ -90,6 +186,7 @@ public_assets:
   README.zh-CN.md: operations/engineering/open-source-assets/README.zh-CN.md
   CHANGELOG.md: operations/engineering/open-source-assets/CHANGELOG.md
   THIRD_PARTY_NOTICES.md: operations/engineering/open-source-assets/THIRD_PARTY_NOTICES.md
+  docs/assets/gallery-preview.png: operations/engineering/open-source-assets/docs/assets/gallery-preview.png
   docs/assets/scientific-knowledge-compilation.png: operations/engineering/open-source-assets/docs/assets/scientific-knowledge-compilation.png
   docs/introduction/README.md: operations/engineering/open-source-assets/docs/introduction/README.md
   docs/introduction/ASKS-Chinese-Introduction-2026-09-03.md: operations/engineering/open-source-assets/docs/introduction/ASKS-Chinese-Introduction-2026-09-03.md
@@ -138,7 +235,13 @@ template_dirs:
 
 documentation_omissions:
   - paths: ["*.md"]
-    except: [.codex/skills/manuscript-diagnosis/SKILL.md]
+    # Exact runtime routing instructions, not reader-facing descriptions.
+    except:
+      - .codex/skills/manuscript-diagnosis/SKILL.md
+      - .codex/skills/academic-abstract/SKILL.md
+      - .codex/skills/manuscript-improvement/SKILL.md
+      - .codex/skills/manuscript-evaluation/SKILL.md
+      - operations/research/manuscript-evaluation.md
     terms:
       - 稿件诊断
       - manuscript-diagnosis

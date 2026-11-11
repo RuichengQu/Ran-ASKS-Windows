@@ -65,6 +65,7 @@ import graph_lib as gl
 import query_actions as qa
 import function_registry as fr
 import agent_task
+from platform_compat import configure_stdio, run_python
 import inbox_state
 
 RAW_PREVIEW_CHARS = 6000
@@ -90,32 +91,7 @@ def envelope(action, result, sources=None, status="ok", error="", ok=None):
 
 
 def run_script(args: list[str], **kw) -> tuple[int, str, str]:
-    binary_input = isinstance(kw.get("input"), bytes)
-    # **文本那条路必须显式指定编码。** 这是整个 ASKS 的子进程总入口，
-    # 所有脚本调用都从这里走。中文 Windows 上子进程输出是 GBK，
-    # text=True, encoding="utf-8", errors="replace" 不带 encoding 就按 UTF-8 解，一碰到中文立刻
-    # UnicodeDecodeError（实测 0xb5：摄入中文 pptx 时第一步就崩，
-    # 而且错误发生在读取线程里，栈里看不到这一行，很难定位）。
-    #
-    # 下面二进制那条路本来就用了 errors="replace"，只有文本这条漏了。
-    # **还要让子进程也按 UTF-8 写出来。** 上面只解决了「父进程怎么读」，
-    # 没解决「子进程怎么写」：管道里的 stdout 取的是系统区域编码，
-    # 中文 Windows 上就是 GBK（实测 sys.stdout.encoding == 'gbk'）。
-    # 父进程按 UTF-8 解、子进程按 GBK 写，中文一路是乱码 ——
-    # 之前那条「第 10 页API识读存在关键未决项；保留结果，需定向复核」
-    # 到了父进程里就只剩「第 10 页API识别存在关键未…需人工设定或复核」。
-    #
-    # 更糟的是它还会**硬崩**：转写里只要出现一个 U+FFFD（GBK 编不出），
-    # 子进程 print 结果时就 UnicodeEncodeError，整个事务失败，
-    # 而栈顶指向 json.dumps，看不出跟编码有关。
-    env = {**os.environ, **(kw.pop("env", None) or {})}
-    env.setdefault("PYTHONIOENCODING", "utf-8")
-    env.setdefault("PYTHONUTF8", "1")
-    p = subprocess.run(args, capture_output=True, text=not binary_input,
-                       encoding=None if binary_input else "utf-8",
-                       errors=None if binary_input else "replace", env=env, **kw)
-    if binary_input:
-        return p.returncode, p.stdout.decode("utf-8", errors="replace"), p.stderr.decode("utf-8", errors="replace")
+    p = run_python(args, capture_output=True, **kw)
     return p.returncode, p.stdout, p.stderr
 
 
@@ -751,6 +727,28 @@ def cmd_science_exhibit(args):
                     error=result.get("error", error.strip())[:500] if failed else "")
 
 
+def cmd_citing_papers(args):
+    code, output, error = run_script([sys.executable, str(SCRIPTS / "citing_papers.py"), *args.citing_args])
+    try:
+        result = json.loads(output)
+    except json.JSONDecodeError:
+        return envelope("citing-papers", None, status="error", error=(error or output).strip()[:500])
+    failed = code != 0 or not result.get("ok", False)
+    return envelope("citing-papers", result, status="error" if failed else "ok", ok=not failed,
+                    error=result.get("error", error.strip())[:500] if failed else "")
+
+
+def cmd_paper_impact(args):
+    code, output, error = run_script([sys.executable, str(SCRIPTS / "paper_impact.py"), *args.impact_args])
+    try:
+        result = json.loads(output)
+    except json.JSONDecodeError:
+        return envelope("paper-impact", None, status="error", error=(error or output).strip()[:500])
+    failed = code != 0 or not result.get("ok", False)
+    return envelope("paper-impact", result, status="error" if failed else "ok", ok=not failed,
+                    error=result.get("error", error.strip())[:500] if failed else "")
+
+
 def cmd_review(args):
     code, output, error = run_script([sys.executable, str(SCRIPTS / "review.py"), *args.review_args])
     try:
@@ -943,6 +941,12 @@ def build_parser():
     p = sub.add_parser("science-exhibit", help="论文到公众科普展板：源绑定创作、局部修订与本地草稿导出")
     p.add_argument("exhibit_args", nargs=argparse.REMAINDER)
     p.set_defaults(func=cmd_science_exhibit)
+    p = sub.add_parser("citing-papers", help="独立获取、保存、更新和导出指定论文的施引文献题录")
+    p.add_argument("citing_args", nargs=argparse.REMAINDER)
+    p.set_defaults(func=cmd_citing_papers)
+    p = sub.add_parser("paper-impact", help="单篇论文施引文献、人物/期刊优选、摄入建议与第三方评价证据")
+    p.add_argument("impact_args", nargs=argparse.REMAINDER)
+    p.set_defaults(func=cmd_paper_impact)
     p = sub.add_parser("review", help="独立建议型审阅：准备任务、接收反馈和报告，不改稿或作内容门禁")
     p.add_argument("review_args", nargs=argparse.REMAINDER)
     p.set_defaults(func=cmd_review)
@@ -1011,4 +1015,5 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
+    configure_stdio()
     sys.exit(main())

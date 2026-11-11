@@ -5,14 +5,10 @@ from __future__ import annotations
 import argparse
 from contextlib import contextmanager
 from copy import deepcopy
-try:
-    import fcntl
-except ImportError:  # Windows 没有 fcntl，用 platform_compat 的替身
-    from platform_compat import fcntl_shim as fcntl
+from platform_compat import fcntl, fsync_path, safe_open
 import hashlib
 import json
 import os
-from platform_compat import fsync_path as _fsync_path  # Windows：目录不能 fsync、只读句柄不许 fsync
 from pathlib import Path
 import re
 import shlex
@@ -118,7 +114,7 @@ def atomic_json(path, value):
             os.fsync(stream.fileno())
         os.replace(temporary, path)
         replaced = True
-        _fsync_path(path.parent)
+        fsync_path(path.parent)
     except BaseException:
         if replaced:
             if previous is None:
@@ -133,7 +129,7 @@ def atomic_json(path, value):
                     os.replace(restore_path, path)
                 finally:
                     Path(restore_path).unlink(missing_ok=True)
-            _fsync_path(path.parent)
+            fsync_path(path.parent)
         raise
     finally:
         Path(temporary).unlink(missing_ok=True)
@@ -143,7 +139,7 @@ def atomic_json(path, value):
 def locked(store):
     store = store_path(store)
     require(store.is_dir(), 'Exhibit store does not exist')
-    descriptor = os.open(store / '.lock', os.O_CREAT | os.O_RDWR | getattr(os, "O_NOFOLLOW", 0), 0o600)
+    descriptor = safe_open(store / '.lock', os.O_CREAT | os.O_RDWR, 0o600)
     try:
         fcntl.flock(descriptor, fcntl.LOCK_EX)
         yield store
@@ -366,7 +362,7 @@ def status(store):
         verify_source(state)
     result = {
         'schema': 'science-exhibit-result-v1', 'status': 'draft',
-        'store': str(store_path(store).relative_to(REPO)), 'revision': state['revision'],
+        'store': store_path(store).relative_to(REPO).as_posix(), 'revision': state['revision'],
         'content_present': state['content'] is not None, 'brief': state['brief'],
         'source': state['source'], 'semantic_review': 'pending',
         'visual_review': 'not_checked', 'public_release': 'not_approved',
@@ -421,13 +417,13 @@ def prepare(store, expected_revision, panel=None, audience=None, kind=None):
             template = {'schema': 'science-exhibit-content-v2', 'claims': deepcopy(state['workflow']['plan']['claims']),
                         'texts': [], 'assets': [], 'composition': {'schema': 'science-exhibit-composition-v1',
                             'canvas': [1009, 1427], 'background': '#F7FAF8', 'objects': []}}
-        request_rel = str((directory / 'request.json').relative_to(REPO))
+        request_rel = (directory / 'request.json').relative_to(REPO).as_posix()
         command = f'python3 .scripts/science_exhibit.py {{action}} --request {shlex.quote(request_rel)}'
         task = agent_task.make_task(
             kind='science-exhibit-story', transaction_id=identifier,
             inputs=[{'name': 'raw-paper', 'path': state['source']['path'], 'sha256': state['source']['sha256']},
                     {'name': 'request', 'path': request_rel}],
-            outputs=[{'name': 'content', 'path': str((directory / 'content.json').relative_to(REPO))}],
+            outputs=[{'name': 'content', 'path': (directory / 'content.json').relative_to(REPO).as_posix()}],
             protocol={'name': template['schema'], 'schema_doc': 'operations/SCIENCE_EXHIBIT.md', 'output_template': template},
             context={'audience': request['audience'], 'edit_panel': panel,
                      'authoring_method': 'operations/SCIENCE_EXHIBIT.md#公众叙事制作方法',
@@ -541,11 +537,11 @@ def build(store, expected_revision):
                 manifest['content_sha256'] = digest(state['content'])
             atomic_json(candidate / 'manifest.json', manifest)
             for path in candidate.iterdir():
-                _fsync_path(path)
-            _fsync_path(candidate)
+                fsync_path(path)
+            fsync_path(candidate)
             os.rename(candidate, destination)
             published = True
-            _fsync_path(outputs)
+            fsync_path(outputs)
             if state['schema'] == 'science-exhibit-v2':
                 state = deepcopy(state)
                 state['workflow']['preview'] = {
@@ -568,7 +564,7 @@ def build(store, expected_revision):
         delivery = {
             'schema': 'science-exhibit-result-v1', 'status': 'draft_exported',
             'revision': state['revision'], 'output_dir': destination.relative_to(REPO).as_posix(),
-            'artifacts': {name: str((destination / name).relative_to(REPO)) for name in (*manifest['files'], 'manifest.json')},
+            'artifacts': {name: (destination / name).relative_to(REPO).as_posix() for name in (*manifest['files'], 'manifest.json')},
             'checks': result, 'public_release': 'not_approved',
         }
         if state['schema'] == 'science-exhibit-v2':

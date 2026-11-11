@@ -149,7 +149,7 @@ def shell(title: str, description: str, body: str, prefix: str = '') -> str:
 <header class="site-header"><a class="brand" href="{prefix}index.html" aria-label="ASKS Gallery 首页"><span class="brand-mark" aria-hidden="true">A<span>↗</span></span><span>ASKS <b>GALLERY</b></span></a>
 <nav aria-label="主导航"><a href="{prefix}index.html#works">作品</a><a href="{prefix}index.html#capabilities">功能</a><a href="{PUBLIC_REPO}">GitHub <span aria-hidden="true">↗</span></a></nav></header>
 <main id="main">{body}</main>
-<footer class="site-footer"><div><a class="footer-brand" href="{prefix}index.html">ASKS / GALLERY</a><p>每一件作品，都是知识的一种表达。</p></div><div class="footer-links"><a href="{prefix}rights.html">作品使用说明</a><a href="{PUBLIC_REPO}">关于 ASKS ↗</a><a href="mailto:sjran@cnu.edu.cn">联系作者 ↗</a></div><span class="footer-note">由 ASKS 创作 · 与你分享</span></footer>
+<footer class="site-footer"><div><a class="footer-brand" href="{prefix}index.html">ASKS / GALLERY</a><p>每一件作品，都是知识的一种表达。</p></div><div class="footer-links"><a href="{prefix}rights.html">作品使用说明</a><a href="{PUBLIC_REPO}/blob/main/README.zh-CN.md">当前系统说明 ↗</a><a href="{PUBLIC_REPO}/blob/main/CHANGELOG.md">更新日志 ↗</a><a href="mailto:sjran@cnu.edu.cn">联系作者 ↗</a></div><span class="footer-note">由 ASKS 创作 · 与你分享</span></footer>
 </body></html>'''
 
 
@@ -165,7 +165,7 @@ def index_page(catalog: dict, works: list[dict]) -> str:
         p = featured['presentation']; slug = featured['id']
         hero_art = f'''<a class="hero-art" href="works/{slug}/index.html" aria-label="查看{esc(p['name'])}"><span class="art-caption"><span>FEATURED / 精选</span><span>{esc(p['format_label'])}</span></span>
 <div class="poster-stage"><img src="assets/works/{slug}/{esc(p['preview'])}" alt="{esc(p['name'])}作品预览" width="1800" height="2546" fetchpriority="high"></div><div class="art-bottom"><span>{esc(p['name'])}</span><span class="circle-arrow" aria-hidden="true">↗</span></div></a>'''
-    hero = f'''<section class="hero wrap"><div class="hero-copy"><p class="eyebrow"><span class="status-dot"></span> MADE WITH ASKS</p><h1>让知识成为<br>看得见的<span class="accent">作品。</span></h1><p class="hero-description">一张海报，一份简历，一次新的表达。<br>探索使用 ASKS 创作的成果，找到适合你的功能。</p><a class="button primary" href="#works">浏览精选作品 <span aria-hidden="true">↓</span></a><div class="hero-footnote"><span class="tiny-rule"></span> 从真实成果出发，了解系统能做什么。</div></div>{hero_art}</section>'''
+    hero = f'''<section class="hero wrap"><div class="hero-copy"><p class="eyebrow"><span class="status-dot"></span> MADE WITH ASKS</p><h1>让知识成为<br>看得见的<span class="accent">作品。</span></h1><p class="hero-description">文章、海报、报告与简历，呈现知识的不同表达。<br>探索使用 ASKS 创作的成果，找到适合你的功能。</p><a class="button primary" href="#works">浏览精选作品 <span aria-hidden="true">↓</span></a><div class="hero-footnote"><span class="tiny-rule"></span> 从真实成果出发，了解系统能做什么。</div></div>{hero_art}</section>'''
     filter_buttons = '<button class="filter active" data-capability="all" aria-pressed="true">全部功能 <span>'+str(len(works))+'</span></button>'
     features = ''
     for n, c in enumerate(catalog['capabilities'], 1):
@@ -231,22 +231,22 @@ def build(root: Path, output: Path) -> dict:
     with tempfile.TemporaryDirectory(prefix='.gallery-build-', dir=output.parent) as temporary:
         staging = Path(temporary)/'site';staging.mkdir()
         (staging/'assets').mkdir()
-        (staging/'assets/mark.svg').write_text('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><rect width="48" height="48" rx="3" fill="#203c3a"/><text x="12" y="36" fill="#f7f7f2" font-size="36" font-family="Georgia,serif">A</text></svg>',encoding='utf-8')
+        (staging/'assets/mark.svg').write_text('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><rect width="48" height="48" rx="3" fill="#203c3a"/><text x="12" y="36" fill="#f7f7f2" font-size="36" font-family="Georgia,serif">A</text></svg>',encoding='utf-8', newline="\n")
         for name in ('style.css','app.js'):
             shutil.copyfile(inputs[f'gallery/site/{name}'],staging/'assets'/name)
-        (staging/'index.html').write_text(index_page(catalog,works),encoding='utf-8')
+        (staging/'index.html').write_text(index_page(catalog,works),encoding='utf-8', newline="\n")
         for work in works:
             slug=work['id'];p=work['presentation'];dest=staging/'works'/slug;dest.mkdir(parents=True)
-            (dest/'index.html').write_text(work_page(work,catalog,works),encoding='utf-8')
+            (dest/'index.html').write_text(work_page(work,catalog,works),encoding='utf-8', newline="\n")
             media=staging/'assets/works'/slug;media.mkdir(parents=True)
             for name in {p['cover'],p['preview'],*[d['file'] for d in p['downloads']],*[v['file'] for v in p.get('previews', [])]}:
                 shutil.copyfile(inputs[f'gallery/works/{slug}/{name}'],media/name)
         rights=(root/'gallery/RIGHTS.md').read_text(encoding="utf-8").split('\n\n')
         rights_html=''.join(f'<p>{esc(p)}</p>' for p in rights[1:])
         rights_html=rights_html.replace('[sjran@cnu.edu.cn](mailto:sjran@cnu.edu.cn)','<a href="mailto:sjran@cnu.edu.cn">sjran@cnu.edu.cn</a>')
-        (staging/'rights.html').write_text(shell('作品使用说明','作品的展示、阅读和使用说明。',f'<section class="wrap prose"><p class="eyebrow">TERMS OF USE</p><h1>作品使用说明</h1>{rights_html}</section>'),encoding='utf-8')
-        (staging/'.nojekyll').write_text('')
-        (staging/MARKER).write_text('asks-gallery-site-v1\n')
+        (staging/'rights.html').write_text(shell('作品使用说明','作品的展示、阅读和使用说明。',f'<section class="wrap prose"><p class="eyebrow">TERMS OF USE</p><h1>作品使用说明</h1>{rights_html}</section>'),encoding='utf-8', newline="\n")
+        (staging/'.nojekyll').write_text('', encoding="utf-8", newline="\n")
+        (staging/MARKER).write_text('asks-gallery-site-v1\n', encoding="utf-8", newline="\n")
         backup=Path(temporary)/'previous'
         if output.exists():output.rename(backup)
         try:staging.rename(output)

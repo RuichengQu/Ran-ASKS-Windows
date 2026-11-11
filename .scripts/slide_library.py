@@ -2,10 +2,7 @@
 """Source-preserving native slide extraction and atomic, explicitly scoped collection."""
 from __future__ import annotations
 import argparse
-try:
-    import fcntl
-except ImportError:  # Windows 没有 fcntl，用 platform_compat 的替身
-    from platform_compat import fcntl_shim as fcntl
+from platform_compat import fcntl, fsync_path
 import json
 import os
 import posixpath
@@ -141,7 +138,7 @@ def export(source,pages,target,name,layout_report=None):
         native_subset(source,pending/'component.pptx',selected)
         data=dict(data,source=source.relative_to(REPO).as_posix() if source.is_relative_to(REPO) else str(source),pages=[data['pages'][i-1] for i in selected])
         vision.write(pending/'structure.json',data)
-        (pending/'component.md').write_text(design_md(name,data,selected,layout),encoding='utf-8')
+        (pending/'component.md').write_text(design_md(name,data,selected,layout),encoding='utf-8', newline="\n")
         if layout_report: shutil.copyfile(layout_report,pending/'layout-analysis.json')
         kind,rendered,count=qa._prepare_source(pending/'component.pptx',pending)
         require(count==len(selected),'Rendered page count mismatch; hidden slides may require explicit handling')
@@ -199,7 +196,7 @@ def rebuild_index(root):
         label=r['name'].replace('|',' ').replace('\n',' ')
         kind={'direct':'直接使用型','adaptable':'套用填充型'}.get(r.get('reuse_kind'),'未分类原样组件')
         lines.append(f"| {label} | {kind} | {r['pages']} | [使用说明]({rel}/component.md) |")
-    text=old+'\n'.join(lines)+'\n';tmp=root/'._index.pending.md';tmp.write_text(text,encoding='utf-8');os.replace(tmp,path)
+    text=old+'\n'.join(lines)+'\n';tmp=root/'._index.pending.md';tmp.write_text(text,encoding='utf-8', newline="\n");os.replace(tmp,path)
 
 def collect(prepared,name,instruction,layout_report=None):
     require(instruction.strip(),'Actual user selection instruction required')
@@ -235,12 +232,12 @@ def collect(prepared,name,instruction,layout_report=None):
                     result=page['result'];notes.append(f"第 {page['page']} 页（{result['verdict']}）：{result['summary']}")
                     notes.extend('- '+x['description']+'；建议：'+x['suggestion'] for x in result['issues'])
                     notes.extend('- 限制：'+x['detail'] for x in result['limitations'])
-                doc.write_text(doc.read_text(encoding="utf-8")+'\n'.join(notes)+'\n',encoding='utf-8')
+                doc.write_text(doc.read_text(encoding="utf-8")+'\n'.join(notes)+'\n',encoding='utf-8', newline="\n")
                 r['layout_analysis']='api'
                 r['files']={p.name:vision.digest(p) for p in pending.iterdir() if p.is_file() and p.name!='receipt.json'}
             vision.write(pending/'receipt.json',r);verify_bundle(pending)
             for file in pending.iterdir():
-                with file.open('r+b') as f: os.fsync(f.fileno())
+                fsync_path(file)
             os.rename(pending,target)
             rebuild_index(root)
         except BaseException:

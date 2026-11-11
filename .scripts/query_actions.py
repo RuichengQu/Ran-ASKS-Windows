@@ -334,6 +334,23 @@ def _wiki_admitted(item: dict, include_deprecated: bool) -> bool:
     return include_deprecated or "deprecated" not in (item.get("status"), item.get("page_status"))
 
 
+def _wiki_read_entry(page: str, text: str, *terms: str) -> dict:
+    """Select a real section from this scan, without publishing the scanned body."""
+    section = wl.best_cited_section(page, *terms, text=text)
+    if section is not None and section.level < 2:
+        section = None
+    if section is None:
+        sections, _definitions = wl.parse_wiki_text(text)
+        candidates = [s for s in sections if s.level >= 2 and s.slug not in {"sources", "来源"}]
+        section = next((s for s in candidates if s.slug == "navigation"), None)
+        if section is None:
+            section = next(iter(candidates), None)
+    if section is None:
+        return {}
+    return {"semantic_address": f"{page}#{section.slug}", "read_action": "read_section",
+            "read_input": {"page": page, "section": section.slug}}
+
+
 @scoped_query
 def wiki_recall(query: str = "", domain: str = "", topk: str = "8",
                 include_deprecated: bool = False) -> tuple[str, int]:
@@ -389,6 +406,7 @@ def _wiki_recall_data(conn, query: str, domain: str, limit: int,
                 "path": rel, "title": path.stem, "filename": path.stem,
                 "status": "unknown", "aliases": [], "navigation": "", "profile": "",
             })
+            item["_scan_text"] = text
             frontmatter = re.match(r"^---\r?\n(.*?)\r?\n---(?:\r?\n|$)", text, re.S)
             metadata = {}
             if frontmatter:
@@ -448,11 +466,14 @@ def _wiki_recall_data(conn, query: str, domain: str, limit: int,
             })
     for item in out:
         check_path_scope(item["path"])
+        text = pages.get(item["path"], {}).get("_scan_text")
+        if text is not None:
+            item.update(_wiki_read_entry(item["path"], text, query, item["title"]))
     result = {"query": query, "domain": domain or "all", "mode": mode, "count": len(out), "candidates": out,
           "include_deprecated": include_deprecated,
           "direction_profile_hits": direction_profile_hits,
           "sensitive_review": domain == "business",
-          "next": "read Navigation candidates, then Content/raw" if out else "no_candidate"}
+          "next": "read returned section entry, then Raw; candidates without an entry need a valid Wiki section" if out else "no_candidate"}
     return result, pages
 
 
@@ -619,6 +640,10 @@ def _navigation_recall_data(query, intent, domain, limit, include_deprecated):
     for path in ranked:
         capsule = capsules[path]
         item = wiki_by_path.get(path, {})
+        if not capsule.get("semantic_address"):
+            text = wiki_pages.get(path, {}).get("_scan_text")
+            if text is not None:
+                capsule = {**capsule, **_wiki_read_entry(path, text, query, item.get("title", ""))}
         candidates.append({
             "path": path,
             "title": item.get("title") or path.rsplit("/", 1)[-1],
@@ -675,7 +700,8 @@ def hybrid_recall(query: str = "", intent: str = "exploration", domain: str = ""
         item = {**candidate, "kind": "wiki", "id": candidate["path"], "navigation_score": candidate["score"]}
         address = item.get("semantic_address", "")
         page, _, section = address.partition("#")
-        item.update(read_action="read_section", read_input={"page": page or item["path"], "section": section or "navigation"})
+        if page and section:
+            item.update(read_action="read_section", read_input={"page": page, "section": section})
         groups["navigation"].append(item)
 
     if domain in {"", "academic"}:
@@ -771,9 +797,12 @@ def wiki_context_data(page: str, section: str, profile: str = "explanation",
 
 def wiki_context(page: str = "", section: str = "", profile: str = "explanation",
                  topk: str = "12") -> tuple[str, int]:
-    if not page or not section:
-        return "[ERROR 缺 page 或 section]", 0
-    result = wiki_context_data(page, section, profile, int(topk))
+    if not page:
+        return "[ERROR 缺 page]", 0
+    try:
+        result = wiki_context_data(page, section, profile, int(topk))
+    except (FileNotFoundError, ValueError, KeyError) as exc:
+        return f"[ERROR {exc}]", _tok(str(exc))
     text = json.dumps(result, ensure_ascii=False, indent=2)
     return text, _tok(text)
 
@@ -801,8 +830,8 @@ def read_raw(locator: str = "") -> tuple[str, int]:
     source_target, read_target = sl.evidence_targets(target, loc)
     check_path_scope(source_target)
     check_path_scope(read_target)
-    source_rel = str(source_target.resolve().relative_to(_REPO))
-    read_rel = str(read_target.resolve().relative_to(_REPO))
+    source_rel = source_target.resolve().relative_to(_REPO).as_posix()
+    read_rel = read_target.resolve().relative_to(_REPO).as_posix()
     status = sl.locator_status(loc, read_target)
     if status == "missing":
         return f"[ERROR locator '{loc}' 在 {read_rel} 中未找到]", 0
@@ -822,7 +851,7 @@ def raw_citation_sources(locator: str) -> list[str]:
     if target is None or not loc:
         return [locator] if locator else []
     source_target, _ = sl.evidence_targets(target, loc)
-    source_rel = str(source_target.resolve().relative_to(_REPO))
+    source_rel = source_target.resolve().relative_to(_REPO).as_posix()
     return list(dict.fromkeys([locator, source_rel]))
 
 

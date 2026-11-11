@@ -2,11 +2,12 @@
 """Hash-bound managed relocation of misfiled, user-confirmed intellectual property."""
 from __future__ import annotations
 
+from platform_compat import fsync_path
+
 import argparse
 import hashlib
 import json
 import os
-from platform_compat import fsync_path as _fsync_path  # Windows：目录不能 fsync、只读句柄不许 fsync
 from pathlib import Path
 import shutil
 import subprocess
@@ -66,10 +67,7 @@ def atomic_write(path, content):
         if path.exists():
             shutil.copymode(path, temporary)
         os.replace(temporary, path)
-        # 目录 fsync 是 POSIX 语义；Windows 不允许 os.open 打开目录，
-        # 且 os.replace 在其上本身就是原子的 ReplaceFile，无需再同步目录。
-        if os.name != "nt":
-            _fsync_path(path.parent)
+        fsync_path(path.parent)
     finally:
         if os.path.exists(temporary):
             os.unlink(temporary)
@@ -338,10 +336,7 @@ def relocate(root, manifest=None, apply=False, resume=None):
                     staged = directory / f"raw-{number}.bin"
                     shutil.copy2(source, staged)
                     require_hash(staged, item["sha256"])
-                    # 以可写方式打开再 fsync：Windows 对只读句柄执行 _commit
-                    # 会抛 OSError(Errno 9)。
-                    with staged.open("rb+") as handle:
-                        os.fsync(handle.fileno())
+                    fsync_path(staged)
                     os.link(staged, target)
                     staged.unlink()
                     require_hash(target, item["sha256"])

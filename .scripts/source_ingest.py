@@ -6,6 +6,8 @@ the recovery authority; SQLite contains disposable search projections only.
 """
 from __future__ import annotations
 
+from platform_compat import fcntl, fsync_path
+
 import argparse
 from contextlib import contextmanager
 from datetime import datetime, timezone
@@ -63,7 +65,7 @@ def atomic_json(path, value):
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name("." + path.name + "." + uuid.uuid4().hex)
     try:
-        with tmp.open("x", encoding="utf-8") as stream:
+        with tmp.open("x", encoding="utf-8", newline="\n") as stream:
             json.dump(value, stream, ensure_ascii=False, indent=2)
             stream.write("\n")
             stream.flush()
@@ -85,8 +87,7 @@ def copy_original(source, target, expected):
         shutil.copyfile(source, tmp)
         if digest(tmp) != expected or digest(source) != expected:
             raise ValueError("source changed while receiving")
-        with tmp.open("r+b") as stream:
-            os.fsync(stream.fileno())
+        fsync_path(tmp)
         os.replace(tmp, target)
     finally:
         tmp.unlink(missing_ok=True)
@@ -99,24 +100,11 @@ def source_lock(repo, source_id):
     path = managed(repo, f"temp/source-ingest/{source_id}.lock")
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("a+b") as stream:
-        if os.name == "nt":
-            import msvcrt
-            stream.seek(0)
-            stream.write(b"0")
-            stream.flush()
-            stream.seek(0)
-            msvcrt.locking(stream.fileno(), msvcrt.LK_LOCK, 1)
-        else:
-            import fcntl
-            fcntl.flock(stream, fcntl.LOCK_EX)
+        fcntl.flock(stream, fcntl.LOCK_EX)
         try:
             yield
         finally:
-            if os.name == "nt":
-                stream.seek(0)
-                msvcrt.locking(stream.fileno(), msvcrt.LK_UNLCK, 1)
-            else:
-                fcntl.flock(stream, fcntl.LOCK_UN)
+            fcntl.flock(stream, fcntl.LOCK_UN)
 
 
 def receipt_path(repo, source_id):
@@ -332,7 +320,7 @@ def search(query, *, repo=REPO, topk=5, domain="academic"):
                    bm25(chunks) AS rank FROM chunks c JOIN sources s ON s.source_id=c.source_id
                    WHERE chunks MATCH ? ORDER BY rank,c.source_id,c.locator LIMIT ?""",
                    (expression, limit*5)).fetchall()
-        checked, carriers, reference_lines = {}, {}, {}
+        checked, carriers, reference_lines, labels = {}, {}, {}, {}
         for row in rows:
             sid = row["source_id"]
             if sid not in checked:
@@ -345,6 +333,13 @@ def search(query, *, repo=REPO, topk=5, domain="academic"):
                     checked[sid] = r
                     carriers[sid] = managed(repo, p["text_path"]).read_text(encoding="utf-8").splitlines()
                     reference_lines[sid] = reference_section_lines(carriers[sid])
+                    labels[sid] = {"title": row["title"], "title_basis": r.get("title_basis", "unknown")}
+                    opening = next((line.strip() for line in carriers[sid] if line.strip()), "")
+                    heading = re.fullmatch(r"#\s+(.+?)(?:\s+#+)?", opening)
+                    if r.get("title_basis") == "filename_unverified" and heading:
+                        labels[sid] = {"title": heading[1][:200],
+                                       "title_basis": "opening_heading_unverified",
+                                       "filename_title": row["title"]}
                 except (OSError, ValueError, KeyError, TypeError) as exc:
                     checked[sid] = None
                     result["issues"].append({"source_id": sid, "error": str(exc)})
@@ -361,7 +356,7 @@ def search(query, *, repo=REPO, topk=5, domain="academic"):
                     row["body"] != "\n".join(carriers[sid][start-1:end])):
                 result["issues"].append({"source_id": sid, "error": "index excerpt mismatch; resume to rebuild"})
                 continue
-            result["candidates"].append({"kind": "source", "source_id": sid, "title": row["title"],
+            result["candidates"].append({"kind": "source", "source_id": sid, **labels[sid],
                 "source_path": record["original"], "parse_id": row["parse_id"], "locator": row["locator"],
                 "section_role": "references" if all(n in reference_lines[sid] or not carriers[sid][n-1].strip()
                                                      for n in range(start, end+1)) else "unspecified",

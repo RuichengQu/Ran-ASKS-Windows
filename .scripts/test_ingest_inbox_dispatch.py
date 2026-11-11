@@ -19,6 +19,22 @@ assert spec.loader is not None
 spec.loader.exec_module(module)
 
 
+def test_result_refs_can_describe_transactions_outside_inbox_state():
+    state = {"status": "failed", "transaction_id": "external-plan"}
+    default = module.inbox_state.output_payload(state, {})
+    assert default["state_ref"] == "temp/inbox-state/external-plan.json"
+    explicit = module.inbox_state.output_payload(
+        {**state, "state_ref": None, "runtime_status_ref": None},
+        {"artifacts": {"plan": "temp/other/plan.json"}, "next_actions": {"resume": "managed apply"}},
+    )
+    assert "state_ref" not in explicit and "runtime_status_ref" not in explicit
+    assert explicit["transaction_id"] == "external-plan"
+    assert explicit["artifact_refs"]["plan"] == "temp/other/plan.json"
+    assert explicit["next_actions"]["resume"] == "managed apply"
+    override = module.inbox_state.output_payload(state, {"state_ref": "temp/other/state.json", "runtime_status_ref": None})
+    assert override["state_ref"] == "temp/other/state.json" and "runtime_status_ref" not in override
+
+
 def test_extract_last_json_ignores_domain_status():
     content = (
         '{"hub_scope_route":{"candidates":[{"status":"active"}]}}\n'
@@ -168,7 +184,7 @@ def test_scan_inbox_includes_only_nonempty_facts_pending():
 
             facts.write_text(
                 "# Pending facts\n\n- [2026-09-05] Alice advises Bob.\n",
-                encoding="utf-8",
+                encoding="utf-8", newline="\n",
             )
             assert module.scan_inbox() == [facts]
     finally:
@@ -671,7 +687,7 @@ def test_academic_conference_classification_uses_first_h1():
         path = Path(directory) / "材料.md"
         path.write_text(
             "# 第二届量子物理与智能计算交叉研讨会资料汇总\n\n正文。\n",
-            encoding="utf-8",
+            encoding="utf-8", newline="\n",
         )
         assert module.classify_academic_document(path) == "conference-summary"
 
@@ -1076,7 +1092,7 @@ def test_auto_resolve_abbr_key_contract():
                 "token": "CONFLICTBANK", "page": "academic/wiki/papers/x",
                 "subject": "x", "predicate": "包含", "object": "CONFLICTBANK",
                 "field": "object",
-            }) + "\n", encoding="utf-8")
+            }) + "\n", encoding="utf-8", newline="\n")
             module.ic.lightweight_abbr_resolve = lambda _repo: {
                 "status": "completed", "resolved": 0, "remaining": 1, "details": [],
             }
@@ -1146,6 +1162,22 @@ def test_compact_summary_excludes_graph_diagnostics_and_returns_report_path():
     assert len(warning_summary["quality_warnings"][0]["detail"]) == 240
     assert "candidates" not in warning_summary["quality_warnings"][0]
     assert warning_summary["quality_warning_history_count"] == 9
+    for backend in ("agent", "api"):
+        meeting_warning = {"issue": "meeting_entity_unresolved", "mention": "某老师",
+                           "reason": "原文仅泛称，无身份证据" * 30,
+                           "candidates": ["must not leak the full candidate catalog"]}
+        meeting = {**report, "backend": backend, "files": [{
+            **report["files"][0], "file": "meeting.txt",
+            "quality_status": "degraded", "quality_warnings": [meeting_warning],
+        }]}
+        before = json.dumps(meeting, ensure_ascii=False)
+        summary = module._compact_summary(meeting, report_path)
+        warning = summary["files"][0]["quality_warnings"][0]
+        assert warning == {"issue": "meeting_entity_unresolved", "mention": "某老师",
+                           "reason": meeting_warning["reason"][:240]}
+        assert summary["items"][0]["quality_warnings"] == [warning]
+        assert summary["status"] == "completed" and summary["degraded"] == 1
+        assert json.dumps(meeting, ensure_ascii=False) == before
     blocked = {**report, "completed": 0, "failed": 0, "awaiting_agent": 1,
                "pending": 1,
                "files": [{"file": "b.pdf", "status": "agent_required", "reason": "agent 接管"}]}
@@ -1531,7 +1563,7 @@ def test_abbreviation_decisions_close_only_matching_maintenance_action():
             review.parent.mkdir(parents=True)
             review.write_text(json.dumps({
                 "candidates": [{"token": "QA", "occurrences": [{"page": "page"}]}],
-            }), encoding="utf-8")
+            }), encoding="utf-8", newline="\n")
             receipt_path = resolver.REPO / "temp/inbox-maintenance/session.json"
             receipt_path.parent.mkdir(parents=True)
             receipt_path.write_text(json.dumps({
@@ -1547,7 +1579,7 @@ def test_abbreviation_decisions_close_only_matching_maintenance_action():
                     },
                     "hubs": {"status": "agent_required"},
                 },
-            }), encoding="utf-8")
+            }), encoding="utf-8", newline="\n")
             path, receipt, tokens = resolver._load_maintenance_scope(
                 "temp/inbox-maintenance/session.json"
             )
@@ -1597,7 +1629,7 @@ def test_abbreviation_decisions_cli_closes_linked_maintenance_receipt():
             review.parent.mkdir(parents=True)
             review.write_text(json.dumps({
                 "candidates": [{"token": "QA", "occurrences": [{"page": "page"}]}],
-            }), encoding="utf-8")
+            }), encoding="utf-8", newline="\n")
             receipt = resolver.REPO / "temp/inbox-maintenance/session.json"
             receipt.parent.mkdir(parents=True)
             receipt.write_text(json.dumps({
@@ -1613,11 +1645,11 @@ def test_abbreviation_decisions_cli_closes_linked_maintenance_receipt():
                     },
                     "hubs": {"status": "agent_required"},
                 },
-            }), encoding="utf-8")
+            }), encoding="utf-8", newline="\n")
             decisions = resolver.REPO / "decisions.json"
             decisions.write_text(json.dumps({"decisions": [{
                 "token": "QA", "resolution_kind": "canonical_name",
-            }]}), encoding="utf-8")
+            }]}), encoding="utf-8", newline="\n")
 
             resolver.gl.connect = lambda: FakeConnection()
             resolver.apply_decisions = lambda _conn, _decisions, _todo: {
@@ -2119,6 +2151,7 @@ def test_maintenance_recovers_quality_omitted_from_legacy_completed_output():
 
 
 def main():
+    test_result_refs_can_describe_transactions_outside_inbox_state()
     test_maintenance_recovers_quality_omitted_from_legacy_completed_output()
     test_result_entry_preserves_top_level_agent_task()
     test_extract_last_json_ignores_domain_status()

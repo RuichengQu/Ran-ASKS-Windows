@@ -38,7 +38,7 @@ class UnifiedRetrievalTests(unittest.TestCase):
         self.stack.enter_context(patch.object(socket.socket,"connect",side_effect=AssertionError("network forbidden")))
         self.stack.enter_context(patch.object(qa.ns,"semantic_search",return_value={"candidates":[]}))
         input_path=self.root/"input.md"
-        input_path.write_text("# Conditional result\nUnder condition A, method X may improve efficiency.\n")
+        input_path.write_text("# Conditional result\nUnder condition A, method X may improve efficiency.\n", encoding="utf-8", newline="\n")
         self.source=si.ingest(input_path,repo=self.root)
         ref,_=ks.evidence_ref(self.root,self.source["source_id"],self.source["parse_id"],1,2)
         self.ref={**ref,"relation":"supports"}
@@ -60,7 +60,7 @@ class UnifiedRetrievalTests(unittest.TestCase):
         path=self.root/(page+".md");path.parent.mkdir(parents=True,exist_ok=True)
         path.write_text(f"---\ntitle: Conditional result\nstatus: current\nsources:\n  - {self.ref['locator']}\n---\n\n# Conditional result\n"
             "\n## Navigation\n\nConditional method X.\n\n## Content\n\nUnder condition A, method X may improve efficiency.[^r]\n"
-            f"\n[^r]: {self.ref['locator']}\n")
+            f"\n[^r]: {self.ref['locator']}\n", encoding="utf-8", newline="\n")
         if graph:
             self.public.parent.mkdir(parents=True,exist_ok=True)
             conn=gl.connect(self.public);gl.init_schema(conn)
@@ -95,7 +95,7 @@ class UnifiedRetrievalTests(unittest.TestCase):
     def test_full_name_source_outranks_generic_knowledge_channel_hit(self):
         self.statement()
         path=self.root/"certificate.md"
-        path.write_text("# Registration\n" + "Administrative details. "*50 + "\nAsterSignal platform registration code 2031AZ; holder North University.\n")
+        path.write_text("# Registration\n" + "Administrative details. "*50 + "\nAsterSignal platform registration code 2031AZ; holder North University.\n", encoding="utf-8", newline="\n")
         source=si.ingest(path,repo=self.root,knowledge_required=False)
         result=self.recall(query="AsterSignal platform efficiency",topk=8)
         self.assertEqual(result["candidates"][0]["source_id"],source["source_id"])
@@ -162,7 +162,7 @@ class UnifiedRetrievalTests(unittest.TestCase):
     def test_grouped_source_opens_body_and_keeps_bibliography_alternative(self):
         path=self.root/'paper.md'
         path.write_text('\n'.join(['# Study','Trainability requires nondegenerate input.']+['']*30+
-                                  ['## References','Aster. Trainability and optimization. DOI: example.']))
+                                  ['## References','Aster. Trainability and optimization. DOI: example.']), encoding="utf-8", newline="\n")
         source=si.ingest(path,repo=self.root)
         result=self.recall(query='Aster trainability')
         item=next(c for c in result['candidates'] if c.get('source_id')==source['source_id'])
@@ -211,7 +211,7 @@ class UnifiedRetrievalTests(unittest.TestCase):
     def test_legacy_wiki_without_section_citations_keeps_document_source_navigation(self):
         page=self.wiki(graph=False)
         path=self.root/(page+".md")
-        path.write_text(path.read_text(encoding="utf-8").replace(".[^r]",".").split("\n[^r]:")[0])
+        path.write_text(path.read_text(encoding="utf-8").replace(".[^r]",".").split("\n[^r]:")[0], encoding="utf-8", newline="\n")
         wiki=next(r for r in self.recall()["candidates"] if r["kind"]=="wiki")
         self.assertEqual(wiki["source_links"],[self.ref["locator"]])
         self.assertFalse(wiki.get("raw_citations"))
@@ -229,6 +229,19 @@ class UnifiedRetrievalTests(unittest.TestCase):
         self.assertEqual(result["channels"]["source"]["status"],"unavailable")
         self.assertFalse((self.root/"academic/sources/index.sqlite").exists())
 
+    def test_legacy_wiki_actual_section_is_preserved_by_hybrid(self):
+        page = self.wiki(graph=False)
+        path = self.root / (page + ".md")
+        path.write_text(path.read_text(encoding="utf-8").replace("## Navigation", "## Meeting rules")
+                        .replace(".[^r]", ".").split("\n[^r]:")[0], encoding="utf-8", newline="\n")
+        wiki = next(r for r in self.recall()["candidates"] if r["kind"] == "wiki")
+        self.assertEqual(wiki["read_input"]["section"], "meeting-rules")
+        self.assertTrue(qa.execute(wiki["read_action"], wiki["read_input"])["ok"])
+        path.write_text("---\ntitle: Conditional result\n---\n# Conditional result\nNo subsections.", encoding="utf-8", newline="\n")
+        wiki = next(r for r in self.recall()["candidates"] if r["kind"] == "wiki")
+        self.assertNotIn("read_action", wiki)
+        self.assertNotIn("read_input", wiki)
+
     def test_broken_ku_index_preserves_raw_source_discovery(self):
         self.statement()
         (self.root/"academic/knowledge/index.sqlite").write_bytes(b"not a database")
@@ -243,7 +256,7 @@ class UnifiedRetrievalTests(unittest.TestCase):
 
     def test_one_source_does_not_fill_final_results_with_repeated_passages(self):
         path=self.root/"long.md"
-        path.write_text("\n".join(f"Conditional result number {i}: method X may work under condition A." for i in range(150)))
+        path.write_text("\n".join(f"Conditional result number {i}: method X may work under condition A." for i in range(150)), encoding="utf-8", newline="\n")
         source=si.ingest(path,repo=self.root)
         candidates=self.recall(topk=20)["candidates"]
         hits=[r for r in candidates if r.get("source_id")==source["source_id"]]
