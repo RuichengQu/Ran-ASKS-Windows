@@ -7,6 +7,7 @@ the recovery authority; SQLite contains disposable search projections only.
 from __future__ import annotations
 
 from platform_compat import fcntl, fsync_path
+from project_paths import repo_path
 
 import argparse
 from contextlib import contextmanager
@@ -51,6 +52,7 @@ def managed(repo, relative):
     rel = Path(relative)
     if rel.is_absolute() or ".." in rel.parts or not rel.parts:
         raise ValueError("managed path must be repository-relative")
+    rel = repo_path(repo, rel).relative_to(repo)
     cursor = repo
     for part in rel.parts:
         cursor = cursor / part
@@ -203,6 +205,122 @@ def segments(text):
     return out, skipped
 
 
+def reading_blocks(lines):
+    """Literal Markdown units for reading navigation, independent of FTS chunks."""
+    blocks, i = [], 0
+    fence_re = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
+    heading_re = re.compile(r"^ {0,3}#{1,6}[ \t]+")
+    math_ends = {"$$": "$$", r"\[": r"\]"}
+    definition = re.compile(r"^(?:where\b|in which\b|其中|式中)", re.I)
+    while i < len(lines):
+        line = lines[i].strip()
+        fence = fence_re.match(lines[i])
+        if fence:
+            marker = fence[1]
+            i += 1
+            while i < len(lines):
+                closing = fence_re.match(lines[i])
+                i += 1
+                if (closing and closing[1][0] == marker[0] and
+                        len(closing[1]) >= len(marker) and not closing[2].strip()):
+                    break
+            continue
+        if not line or heading_re.match(lines[i]):
+            i += 1
+            continue
+        start = i
+        if line in math_ends:
+            closing = math_ends[line]
+            i += 1
+            while (i < len(lines) and lines[i].strip() != closing and
+                   not heading_re.match(lines[i]) and not fence_re.match(lines[i])):
+                i += 1
+            complete = i < len(lines) and lines[i].strip() == closing
+            if complete:
+                i += 1
+            blocks.append((start + 1, i, "math" if complete else "unclosed_math"))
+        else:
+            i += 1
+            while (i < len(lines) and lines[i].strip() and
+                   lines[i].strip() not in math_ends and
+                   not heading_re.match(lines[i]) and not fence_re.match(lines[i])):
+                i += 1
+            blocks.append((start + 1, i, "paragraph"))
+    # Only blank-separated, explicitly marked definitions join a formula.
+    # Never join through a heading or a skipped code fence.
+    joined, i = [], 0
+    while i < len(blocks):
+        start, end, kind = blocks[i]
+        if kind == "math":
+            while i + 1 < len(blocks):
+                a, b, following = blocks[i + 1]
+                if (following != "paragraph" or any(s.strip() for s in lines[end:a-1]) or
+                        not definition.match(lines[a-1].strip())):
+                    break
+                end, kind, i = b, "math_definition", i + 1
+                # A standalone "where" may introduce another displayed definition.
+                bare = re.fullmatch(r"(?:where|in which|其中|式中)\s*[:：,，]?",
+                                    " ".join(lines[a-1:b]).strip(), re.I)
+                if (bare and i + 1 < len(blocks) and blocks[i+1][2] == "math" and
+                        not any(s.strip() for s in lines[end:blocks[i+1][0]-1])):
+                    end, i = blocks[i+1][1], i + 1
+                else:
+                    break
+        joined.append((start, end, kind))
+        i += 1
+    return joined
+
+
+def reading_navigation(lines, start, end, path, *, blocks=None):
+    """Suggest an explicit, bounded Raw read without reinterpreting the hit locator."""
+    if not 1 <= start <= end <= len(lines):
+        raise ValueError("reading navigation requires an existing line range")
+    first, last = start, end
+    for a, b, kind in reading_blocks(lines) if blocks is None else blocks:
+        if a > end:
+            break
+        if b < start:
+            continue
+        if kind == "unclosed_math":
+            return {"reading_context": {"status": "limited", "reason": "unclosed_display_math"}}
+        first, last = min(first, a), max(last, b)
+    if (first, last) == (start, end):
+        return {}
+    original_chars = len("\n".join(lines[start-1:end]))
+    expanded_chars = len("\n".join(lines[first-1:last]))
+    added_chars, added_lines = expanded_chars - original_chars, start-first + last-end
+    if expanded_chars > 8000 or added_chars > 2000 or added_lines > 32:
+        return {"reading_context": {"status": "limited", "reason": "structural_context_exceeds_budget"}}
+    return {"read_action": "read_raw", "read_input": {"locator": f"{path}#L{first}-L{last}"},
+            "reading_context": {"status": "expanded", "added_chars": added_chars,
+                                "added_lines": added_lines}}
+
+
+def heading_navigation(lines, line, end, path, *, blocks):
+    """Enter a trailing heading's body instead of reading the preceding section."""
+    if any(text.strip() for text in lines[line:end]):
+        return None
+    fallback = {"reading_context": {"status": "limited", "reason": "heading_body_unavailable"}}
+    if len(lines[line-1]) <= 8000:
+        fallback.update(read_action="read_raw", read_input={"locator": f"{path}#L{line}-L{line}"})
+    block = next((block for block in blocks if block[0] > line), None)
+    if block is None or any(text.strip() for text in lines[line:block[0]-1]):
+        return fallback  # Another heading or skipped fence separates the next block.
+    _, last, kind = block
+    if kind == "unclosed_math":
+        fallback["reading_context"]["reason"] = "unclosed_display_math"
+        return fallback
+    added_lines = last-end
+    added_chars = len("\n".join(lines[end:last])) + 1
+    total_chars = len("\n".join(lines[line-1:last]))
+    if total_chars > 8000 or added_chars > 2000 or added_lines > 32:
+        fallback["reading_context"]["reason"] = "structural_context_exceeds_budget"
+        return fallback
+    return {"read_action": "read_raw", "read_input": {"locator": f"{path}#L{line}-L{last}"},
+            "reading_context": {"status": "heading_start", "added_chars": added_chars,
+                                "added_lines": added_lines}}
+
+
 def index_path(repo):
     return managed(repo, "academic/sources/index.sqlite")
 
@@ -298,72 +416,130 @@ def reference_section_lines(lines):
     return marked
 
 
-def search(query, *, repo=REPO, topk=5, domain="academic"):
+def source_candidates(rows, *, repo, query, issues):
+    """Validate and render lexical/vector hits through one Raw navigation contract."""
+    import lexical_relevance as lr
+    candidates = []
+    checked, carriers, reference_lines, labels, read_blocks = {}, {}, {}, {}, {}
+    for row in rows:
+        sid = row["source_id"]
+        if sid not in checked:
+            try:
+                r = load_receipt(repo, sid)
+                p = selected_parse(r)
+                if r["source_status"] != "source_ready" or not p or p["parse_id"] != row["parse_id"] or p["text_sha256"] != row["text_sha256"]:
+                    raise ValueError("stale/unpublished source index; resume source to recover")
+                validate_binding(repo, r, p)
+                checked[sid] = r
+                carriers[sid] = managed(repo, p["text_path"]).read_text(encoding="utf-8").splitlines()
+                read_blocks[sid] = reading_blocks(carriers[sid])
+                reference_lines[sid] = reference_section_lines(carriers[sid])
+                labels[sid] = {"title": row["title"], "title_basis": r.get("title_basis", "unknown")}
+                opening = next((line.strip() for line in carriers[sid] if line.strip()), "")
+                heading = re.fullmatch(r"#\s+(.+?)(?:\s+#+)?", opening)
+                if r.get("title_basis") == "filename_unverified" and heading:
+                    labels[sid] = {"title": heading[1][:200],
+                                   "title_basis": "opening_heading_unverified",
+                                   "filename_title": row["title"]}
+            except (OSError, ValueError, KeyError, TypeError) as exc:
+                checked[sid] = None
+                issues.append({"source_id": sid, "error": str(exc)})
+        record = checked[sid]
+        if not record:
+            continue
+        parsed = selected_parse(record)
+        match = re.fullmatch(re.escape(parsed["text_path"])+r"#L(\d+)-L(\d+)", row["locator"])
+        if not match:
+            issues.append({"source_id": sid, "error": "index locator mismatch; resume to rebuild"})
+            continue
+        start, end = map(int, match.groups())
+        if (not 1 <= start <= end <= len(carriers[sid]) or
+                row["body"] != "\n".join(carriers[sid][start-1:end])):
+            issues.append({"source_id": sid, "error": "index excerpt mismatch; resume to rebuild"})
+            continue
+        candidates.append({"kind": "source", "source_id": sid, **labels[sid],
+            "source_path": record["original"], "parse_id": row["parse_id"], "locator": row["locator"],
+            **reading_navigation(carriers[sid], start, end, parsed["text_path"], blocks=read_blocks[sid]),
+            "section_role": "references" if all(n in reference_lines[sid] or not carriers[sid][n-1].strip()
+                                                 for n in range(start, end+1)) else "unspecified",
+            **lr.excerpt(query, row["body"]),
+            "lexical_match": lr.match(query, row["title"], row["body"]),
+            "limitations": public_receipt(record)["limitations"],
+            "knowledge_status": record.get("knowledge_status", "pending")})
+    return candidates
+
+
+def search_handoff(result):
+    """Derive advisory navigation from final candidates, including hybrid fallbacks."""
+    result["next"] = "read_raw" if result["candidates"] else None
+    # This top-level field is owned by the empty-result handoff, not by candidates.
+    result.pop("limitations", None)
+    if result["candidates"]:
+        return result
+    limitations = []
+    if not terms(result["query"]):
+        limitations.append("The query has no usable lexical terms; no lexical search ran.")
+    if not result["index_available"]:
+        limitations.append("The lexical index is unavailable; no lexical search ran.")
+    if result["issues"]:
+        limitations.append("Source/index validation issues may have excluded candidates; see issues.")
+    if not limitations:
+        limitations.append("No validated lexical matches in the searched index.")
+    if "vector_channel" in result:
+        limitations.append("No validated hybrid candidates; see vector_channel for coverage and failures.")
+    limitations.append("No reading target in this result. Choose further navigation from the question; "
+                        "empty retrieval does not establish absence of relevant content.")
+    result["limitations"] = limitations
+    return result
+
+
+def search(query, *, repo=REPO, topk=5, domain="academic", source_id="", retrieval="lexical"):
     import lexical_relevance as lr
     if domain not in ("academic", "public", ""):
         raise ValueError("Source-first search currently supports academic public sources only")
+    if retrieval != "lexical":
+        if retrieval != "hybrid":
+            raise ValueError("retrieval must be lexical or hybrid")
+        from source_vectors import search as vector_search
+        return vector_search(query, repo=repo, topk=topk, domain=domain, source_id=source_id)
+    scoped = None
+    if source_id:
+        scoped = load_receipt(repo, source_id)
+        parsed_scope = selected_parse(scoped)
+        if scoped.get("source_status") != "source_ready" or not parsed_scope:
+            raise ValueError("source is not ready")
+        validate_binding(repo, scoped, parsed_scope)
     limit = max(1, min(int(topk), 20))
     query_terms = terms(query)
     result = {"query": query, "domain": "academic", "mode": "source_fulltext",
               "candidates": [], "issues": [], "query_terms_truncated": len(query_terms)>32,
               "index_available": managed(repo, "academic/sources/index.sqlite").is_file(),
               "retrieval_capabilities": ["lexical", "cjk_bigrams"], "next": "read_raw"}
-    if not query_terms:
-        return result
+    if scoped:
+        result["search_scope"] = {"source_id": source_id, "parse_id": parsed_scope["parse_id"]}
+    if not query_terms and not scoped:
+        return search_handoff(result)
     conn = connect_index(repo)
     if conn is None:
-        return result
+        if scoped:
+            result["issues"].append({"source_id": source_id, "error": "source index missing; resume to rebuild"})
+        return search_handoff(result)
     result["index_available"] = True
     try:
+        if scoped:
+            indexed = conn.execute("SELECT * FROM sources WHERE source_id=?", (source_id,)).fetchone()
+            if not indexed or indexed["parse_id"] != parsed_scope["parse_id"] or indexed["text_sha256"] != parsed_scope["text_sha256"]:
+                raise ValueError("source index missing/stale; resume to rebuild")
+        if not query_terms:
+            return search_handoff(result)
         expression = " OR ".join('"'+t.replace('"','""')+'"' for t in query_terms[:32])
+        scope_sql = " AND c.source_id=?" if scoped else ""
+        parameters = [expression] + ([source_id] if scoped else []) + [limit*5]
         rows = conn.execute("""SELECT c.source_id,c.locator,c.body,s.parse_id,s.text_sha256,s.title,
                    bm25(chunks) AS rank FROM chunks c JOIN sources s ON s.source_id=c.source_id
-                   WHERE chunks MATCH ? ORDER BY rank,c.source_id,c.locator LIMIT ?""",
-                   (expression, limit*5)).fetchall()
-        checked, carriers, reference_lines, labels = {}, {}, {}, {}
-        for row in rows:
-            sid = row["source_id"]
-            if sid not in checked:
-                try:
-                    r = load_receipt(repo, sid)
-                    p = selected_parse(r)
-                    if r["source_status"] != "source_ready" or not p or p["parse_id"] != row["parse_id"] or p["text_sha256"] != row["text_sha256"]:
-                        raise ValueError("stale/unpublished source index; resume source to recover")
-                    validate_binding(repo, r, p)
-                    checked[sid] = r
-                    carriers[sid] = managed(repo, p["text_path"]).read_text(encoding="utf-8").splitlines()
-                    reference_lines[sid] = reference_section_lines(carriers[sid])
-                    labels[sid] = {"title": row["title"], "title_basis": r.get("title_basis", "unknown")}
-                    opening = next((line.strip() for line in carriers[sid] if line.strip()), "")
-                    heading = re.fullmatch(r"#\s+(.+?)(?:\s+#+)?", opening)
-                    if r.get("title_basis") == "filename_unverified" and heading:
-                        labels[sid] = {"title": heading[1][:200],
-                                       "title_basis": "opening_heading_unverified",
-                                       "filename_title": row["title"]}
-                except (OSError, ValueError, KeyError, TypeError) as exc:
-                    checked[sid] = None
-                    result["issues"].append({"source_id": sid, "error": str(exc)})
-            record = checked[sid]
-            if not record:
-                continue
-            parsed = selected_parse(record)
-            match = re.fullmatch(re.escape(parsed["text_path"])+r"#L(\d+)-L(\d+)", row["locator"])
-            if not match:
-                result["issues"].append({"source_id": sid, "error": "index locator mismatch; resume to rebuild"})
-                continue
-            start, end = map(int, match.groups())
-            if (not 1 <= start <= end <= len(carriers[sid]) or
-                    row["body"] != "\n".join(carriers[sid][start-1:end])):
-                result["issues"].append({"source_id": sid, "error": "index excerpt mismatch; resume to rebuild"})
-                continue
-            result["candidates"].append({"kind": "source", "source_id": sid, **labels[sid],
-                "source_path": record["original"], "parse_id": row["parse_id"], "locator": row["locator"],
-                "section_role": "references" if all(n in reference_lines[sid] or not carriers[sid][n-1].strip()
-                                                     for n in range(start, end+1)) else "unspecified",
-                **lr.excerpt(query, row["body"]),
-                "lexical_match": lr.match(query, row["title"], row["body"]),
-                "limitations": public_receipt(record)["limitations"],
-                "knowledge_status": record.get("knowledge_status", "pending")})
+                   WHERE chunks MATCH ?""" + scope_sql + " ORDER BY rank,c.source_id,c.locator LIMIT ?",
+                   parameters).fetchall()
+        result["candidates"] = source_candidates(rows, repo=repo, query=query, issues=result["issues"])
         result["candidates"].sort(key=lambda item: lr.rank_key(item["lexical_match"]))
         bibliography_query = re.search(r"\b(?:references?|bibliograph\w*|citations?|cited|cites?|doi)\b|参考文献|引用文献|参考资料", query, re.I)
         result["passage_preference"] = "literal" if bibliography_query else "non_reference_within_source"
@@ -380,6 +556,110 @@ def search(query, *, repo=REPO, topk=5, domain="academic"):
         result["candidates"] = result["candidates"][:limit]
     finally:
         conn.close()
+    return search_handoff(result)
+
+
+def section_navigation(lines, path):
+    """Optional whole Markdown sections; explicit hierarchy, never semantic grouping."""
+    ranges, stack, fence = {}, [], None
+    prefix, nonblank = [0], [0]
+    for n, line in enumerate(lines, 1):
+        prefix.append(prefix[-1] + len(line) + 1)
+        nonblank.append(n if line.strip() else nonblank[-1])
+        delimiter = re.match(r"^ {0,3}(`{3,}|~{3,})(.*)$", line)
+        if delimiter:
+            if fence is None:
+                fence = delimiter[1]
+            elif delimiter[1][0] == fence[0] and len(delimiter[1]) >= len(fence) and not delimiter[2].strip():
+                fence = None
+            continue
+        if fence:
+            continue
+        heading = re.match(r"^ {0,3}(#{1,6})[ \t]+(.+?)\s*#*\s*$", line)
+        if not heading:
+            continue
+        level = len(heading[1])
+        while stack and stack[-1][1] >= level:
+            start, _ = stack.pop()
+            ranges[start] = nonblank[n-1]
+        stack.append((n, level))
+    for start, _ in stack:
+        ranges[start] = nonblank[-1]
+    result = {}
+    for start, end in ranges.items():
+        chars = prefix[end] - prefix[start-1] - 1
+        status = 'limited' if chars > 8000 else 'heading_only' if start == end else 'readable'
+        section = {'start_line': start, 'end_line': end, 'chars': chars, 'status': status}
+        if status == 'readable':
+            section.update(read_action='read_raw', read_input={'locator': f'{path}#L{start}-L{end}'})
+        result[start] = section
+    return result
+
+
+def outline(source_id, *, repo=REPO, query="", start_line=1, limit=40, include_sections=False):
+    """Bound structural navigation from a current carrier, never read evidence."""
+    start_line, limit = int(start_line), int(limit)
+    if start_line < 1 or not 1 <= limit <= 80:
+        raise ValueError("outline requires start_line >= 1 and limit between 1 and 80")
+    if not isinstance(include_sections, bool):
+        raise ValueError("include_sections must be a boolean")
+    record = load_receipt(repo, source_id)
+    parsed = selected_parse(record)
+    if record.get("source_status") != "source_ready" or not parsed:
+        raise ValueError("source is not ready; resume source before outlining")
+    validate_binding(repo, record, parsed)
+    text = managed(repo, parsed["text_path"]).read_text(encoding="utf-8")
+    lines = text.splitlines()
+    pieces, _ = segments(text)
+    read_blocks = reading_blocks(lines)
+    sections = section_navigation(lines, parsed["text_path"]) if include_sections else {}
+    entries, fence, piece_index = [], None, 0
+    needle = " ".join(query.casefold().split())
+    for n, line in enumerate(lines, 1):
+        delimiter = re.match(r"^ {0,3}(`{3,}|~{3,})(.*)$", line)
+        if delimiter:
+            if fence is None:
+                fence = delimiter[1]
+            elif delimiter[1][0] == fence[0] and len(delimiter[1]) >= len(fence) and not delimiter[2].strip():
+                fence = None
+            continue
+        if fence or n < start_line:
+            continue
+        heading = re.match(r"^ {0,3}#{1,6}[ \t]+(.+?)\s*#*\s*$", line)
+        caption = re.match(r"^\s*((?:Table|Figure|Fig\.)\s+(?:[A-Z]?\d+|[IVXLCDM]+)\b|[表图]\s*[A-Z]?\d+)", line, re.I)
+        if not heading and not caption:
+            continue
+        label = heading[1] if heading else line.strip()
+        if needle not in " ".join(label.casefold().split()):
+            continue
+        while piece_index < len(pieces) and pieces[piece_index][1] < n:
+            piece_index += 1
+        start, end = n, n
+        if piece_index < len(pieces) and pieces[piece_index][0] <= n:
+            start, end = pieces[piece_index][:2]
+        navigation = heading_navigation(lines, n, end, parsed["text_path"], blocks=read_blocks) if heading else None
+        if navigation is None:
+            navigation = reading_navigation(lines, start, end, parsed["text_path"], blocks=read_blocks)
+        entries.append({"kind": "source", "structure_kind": "heading" if heading else "caption",
+                        "line": n, "title": label[:200], "title_truncated": len(label) > 200,
+                        **({"section": sections[n]} if heading and include_sections else {}),
+                        **navigation,
+                        "locator": f"{parsed['text_path']}#L{start}-L{end}"})
+        if len(entries) > limit:
+            break
+    result = {"schema": "source-outline-v1", "source_id": source_id, "parse_id": parsed["parse_id"],
+            "query": query, "start_line": start_line, "line_count": len(lines),
+            "candidates": entries[:limit], "next_start_line": entries[limit]["line"] if len(entries) > limit else None,
+            "limitations": ["Only explicit Markdown headings and numbered captions; literal label filtering, not semantic search.",
+                             "Locators contain the label's existing segment (or its line); tables, legends and sections may extend beyond it. Read relevant Raw to verify."],
+            "next": "read_raw"}
+    if not entries:
+        result["next"] = "source_search"
+        result["limitations"].append(
+            "No matching labels in the scanned range; the body was not searched. "
+            "For a missing topic, use source_search scoped to this source.")
+        if needle:
+            result["next_input"] = {"source_id": source_id, "query": query}
     return result
 
 
@@ -407,6 +687,11 @@ def bundle_files(folder, source_hash):
             continue
         files[ref] = manifest_file(folder, ref, "image", nested=True)
     return files, sorted(set(missing))
+
+
+def image_resource_notice(count):
+    return (f"解析文字引用的 {count} 个独立图片资源未随包保存；可按原 PDF 图号（必要时页码/子图号）定位，"
+            "展示或视觉核对时按需提取；不影响正文检索，图像内容尚未据此核验。")
 
 
 def parse_source(repo, record, *, reuse_parse=None, allow_paddleocr=False):
@@ -482,7 +767,7 @@ def parse_source(repo, record, *, reuse_parse=None, allow_paddleocr=False):
                 shutil.rmtree(staging)
     limitations = ["全文文字层已建立定位；页覆盖、阅读顺序、公式与图表未作全面语义核验。"]
     if missing:
-        limitations.append(f"解析包缺少 {len(missing)} 个引用图片；正文可检索，图像须回原件核对，不视为完整图表解析。")
+        limitations.append(image_resource_notice(len(missing)))
     return {"parse_id": parse_id, "text_path": rel+"/paper.md", "text_sha256": hashes["paper.md"],
             "parser": spec, "limitations": limitations, "missing_assets": missing,
             "created_at": now(),
@@ -603,6 +888,13 @@ def resume(source_id, *, repo=REPO, reuse_parse=None, allow_paddleocr=False, ref
 def public_receipt(record):
     p = selected_parse(record)
     limitations = list(p.get("limitations", [])) if p else ["原件尚无可检索正文；接收状态以 source_status 为准。"]
+    if p and p.get("missing_assets"):
+        # Project the recorded inventory without rewriting historical receipts.
+        limitations = [note for note in limitations if not re.fullmatch(
+            r"解析包缺少 \d+ 个引用图片；正文可检索，图像须回原件核对，不视为完整图表解析。", note)]
+        notice = image_resource_notice(len(p["missing_assets"]))
+        if notice not in limitations:
+            limitations.append(notice)
     skipped = (record.get("index") or {}).get("skipped_long_lines", [])
     if skipped:
         limitations.append(f"索引未覆盖 {len(skipped)} 个超长行；行号见 index.skipped_long_lines，原件保留。")
@@ -671,8 +963,16 @@ def main(argv=None):
     p = sub.add_parser("search")
     p.add_argument("query")
     p.add_argument("--topk", type=int, default=5)
+    p.add_argument("--source-id", default="")
+    p.add_argument("--retrieval", choices=("lexical", "hybrid"), default="lexical")
     p = sub.add_parser("show")
     p.add_argument("source_id")
+    p = sub.add_parser("outline")
+    p.add_argument("source_id")
+    p.add_argument("--query", default="")
+    p.add_argument("--start-line", type=int, default=1)
+    p.add_argument("--limit", type=int, default=40)
+    p.add_argument("--include-sections", action="store_true")
     args = parser.parse_args(argv)
     if args.command == "ingest":
         if args.reuse_parse and len(args.files)!=1:
@@ -686,7 +986,10 @@ def main(argv=None):
                                 allow_paddleocr=args.allow_paddleocr, refresh_parse=args.refresh_parse,
                                 knowledge_required=False if args.knowledge == "none" else None)
             elif args.command == "search":
-                output = search(args.query, topk=args.topk)
+                output = search(args.query, topk=args.topk, source_id=args.source_id, retrieval=args.retrieval)
+            elif args.command == "outline":
+                output = outline(args.source_id, query=args.query, start_line=args.start_line, limit=args.limit,
+                                 include_sections=args.include_sections)
             else:
                 output = inspect_source(args.source_id)
         except (OSError, ValueError, KeyError, sqlite3.Error) as exc:

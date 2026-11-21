@@ -7,6 +7,124 @@ manifests and checksums.
 
 ## [Unreleased]
 
+## [0.29.0] - 2026-11-18
+
+### Version decision / 版本判断
+
+- MINOR: Add compatible engineering work contexts with bounded recovery and improve evidence-backed ingestion handoffs
+- MINOR（中文）：兼容新增工程工作上下文与有界接续，并改进有证据支持的摄入交接
+
+### Highlights
+
+- Add resumable engineering workspaces for repairs, optimizations and observations, with bounded item/context discovery, scoped effective memories and managed key-history logging.
+- Improve paper and meeting recovery handoffs, shared source-line coordinates, structural reading outlines and citation-support guidance while preserving Agent/API control and recovery budgets.
+- Tighten local identity resolution and maintenance coverage, reuse source abbreviation evidence, and reduce redundant handoff payloads and engineering guidance reads. Keep semantic quality and overall cost claims separate from structural validation.
+
+### 主要更新
+
+- 新增可接续的修复、优化与观察工作区，支持有界事项/上下文发现、适用有效记忆及受管关键日志。
+- 改进论文与会议恢复交接、共享原文行坐标、结构选读目录和引用支持指引，保留Agent/API控制边界及恢复预算。
+- 改进局部身份解析与维护覆盖，复用来源缩写证据，减少重复交接数据与工程规范读取；语义质量、总体成本和结构验证分别表述。
+
+## [0.28.2] - 2026-11-16
+
+### Version decision / 版本判断
+
+- PATCH: Limit Gallery cards to page views while preserving Visits collection and retained aggregates
+- PATCH（中文）：Gallery仅展示浏览量，保留访问次数采集及已有汇总数据
+
+### Highlights
+
+- Show only cumulative, 7-day and 30-day page views in the Gallery; retain Visits collection, aggregate history and later lookup without changing the statistics schema.
+
+### 主要更新
+
+- Gallery仅展示累计、近7天和近30天浏览量；保留Visits采集、汇总历史和后续查询能力，不改变统计数据格式。
+
+## [0.28.1] - 2026-11-15
+
+### Version decision / 版本判断
+
+- PATCH: Fix Gallery image loading with a lightweight display preview while retaining original artifacts and existing interfaces
+- PATCH（中文）：修复Gallery图片加载，使用轻量展示预览并保留原始成品与既有接口
+
+### Highlights
+
+- Reduced MPE poster image transfer by about 93% on the Gallery home and detail pages with a lightweight WebP preview; retained full-resolution image and PDF access.
+- Load the first detail image immediately and keep subsequent previews lazy-loaded. Wrap long download lists to preserve preview space. Audited all 16 works and retained the other already-compressed previews.
+
+### 主要更新
+
+- Gallery首页与详情页改用MPE海报轻量WebP预览，图片传输体积减少约93%，保留高清原图及PDF入口。
+- 详情首图立即加载，后续预览延迟加载，较长下载按钮列表换行以保留预览空间；检查全部16件作品，保留其他已适当压缩的预览。
+
+## [0.28.0] - 2026-11-15
+
+### Version decision / 版本判断
+
+- MINOR: Add optional evidence navigation and references, reusable presentation assets and cumulative Gallery analytics while preserving defaults and preview boundaries
+- MINOR（中文）：兼容新增可选证据导航与编号引用、可复用PPT素材及Gallery累计统计，保留默认行为和预览边界
+
+### Highlights
+
+- Added optional whole-section Source navigation and retained-Raw reference identifiers for API answers, with consistent empty-result handoffs across lexical and hybrid search.
+- Improved meeting domain/identity handling and transaction recovery, knowledge snapshot consistency and bounded API failure reporting. Preserved Agent/API control separation and existing defaults.
+- Added reusable presentation assets and a repository-owned local-extension entry; private packages and live work remain outside the public template.
+- Updated Gallery assets and bilingual README previews. Added cumulative views/visits with daily overlap replacement, an explicit starting date, gap disclosure and preservation of prior snapshots on refresh failures.
+- Synchronized bilingual usage guidance and the Chinese introduction/PDF. Source-first/selective remains opt-in; complete semantic quality and net efficiency remain under evaluation.
+
+### 主要更新
+
+- 新增可选整节Source导航及API已读Raw编号引用，统一词汇与混合检索的空结果交接。
+- 改进会议领域/身份处理和事务恢复、知识读取快照一致性及有界API失败报告；保留Agent/API控制分工和既有默认。
+- 新增可复用PPT素材及仓库内通用本地扩展入口；私人功能包和实际工作实例继续隔离。
+- 更新Gallery素材与双语README近期预览；增加按日替换重叠数据的累计浏览量/访问次数，标注起算日与缺期，刷新失败保留历史。
+- 同步双语使用说明和中文介绍/PDF。Source-first/selective仍为显式预览，完整语义质量和净效率继续验证。
+
+## [0.27.0] - 2026-11-13
+
+### Version decision / 版本判断
+
+- MINOR: Add explicit version-bound Source and Statement vector discovery and bounded reading recovery; clarify Agent-Native identity while preserving defaults and preview status
+- MINOR（中文）：兼容新增绑定版本的Source与Statement向量发现及有界阅读恢复；统一Agent-Native定位，保留默认行为和预览状态
+
+### Highlights
+
+- Adopted the name Agent-Native Scientific Knowledge System and the principle “Interpret knowledge. Organize for use. Reason to solve.” Updated bilingual guidance and the Chinese introduction/PDF around artifact roles and current usage.
+- Added explicit source-scoped hybrid retrieval and current-Statement semantic discovery, with selected-object vector builds, version-bound invalidation and visible coverage. Existing lexical defaults remain available.
+- Improved source-context reading and bounded long-range expansion, and recovered a narrowly defined JSON line-comment tail locally while preserving evidence, schema and controller boundaries.
+- Kept Source-first/selective in preview and disclosed remaining API semantic errors and unproven full-cost gains. Preserved macOS maintenance scope and frozen paper artifacts.
+
+### 主要更新
+
+- 将当前全称统一为 Agent-Native Scientific Knowledge System，以“Interpret knowledge. Organize for use. Reason to solve.”为核心观点，围绕产物角色和实际用法更新双语说明及中文介绍/PDF。
+- 新增指定来源的混合检索和当前Statement的语义发现，支持选定对象向量构建、版本失效及覆盖披露；保留既有词汇默认。
+- 改进原文上下文阅读、有界长范围补读，并在本地恢复限定形态的JSON行尾注，保持证据、schema和控制权边界。
+- Source-first/selective继续作为预览，明确API语义错误与完整成本收益的待验收状态；保留macOS维护范围及冻结论文产物。
+
+## [0.26.0] - 2026-11-12
+
+### Version decision / 版本判断
+
+- MINOR: Add opt-in selective knowledge compilation, source navigation, manuscript workflows and free Gallery analytics with public aggregate snapshots
+- MINOR（中文）：兼容新增选择性知识编译、来源导航、论文写作能力与免费的Gallery公开汇总统计
+
+### Highlights
+
+- Added opt-in selective knowledge compilation with bounded evidence expansion, zero-delta reuse and resumable host/API tasks. Legacy intake remains the default; overall semantic quality and efficiency remain under evaluation.
+- Improved purpose-based candidate discovery and long-query navigation, added source heading/table outlines, and hardened deterministic output recovery and versioned knowledge maintenance.
+- Shipped repository-owned title, scientific-question, motivation and introduction workflows, with consistent project-path handling and persistent-work recovery.
+- Added free Cloudflare Gallery analytics, public seven/thirty-day aggregate snapshots and daily refresh, social metadata, sitemap and visible deployment version. Public statistics contain no management credentials; missing data is labelled.
+- Synchronized bilingual reader guidance and the Chinese introduction/PDF. macOS remains the maintained edition; frozen paper artifacts and existing tags are preserved.
+
+### 主要更新
+
+- 新增可选的选择性知识编译、有界补读、零新增复用及宿主/API任务接续；默认摄入仍为legacy，稳定语义质量与整体效率继续验证。
+- 改进用途候选发现与长查询导航，新增原文章节/表图目录，完善确定性输出恢复及知识版本维护。
+- 论文题名、核心科学问题、背景动机和引言能力随仓库交付，统一项目路径与持续工作恢复。
+- Gallery接入免费Cloudflare统计，支持近7天/30天公开汇总、每日刷新、分享预览、站点目录及部署版本；管理凭据不进入网页，缺失数据明确标注。
+- 同步双语读者说明和中文介绍/PDF；继续维护macOS版本，保留冻结论文产物及既有标签。
+
 ## [0.25.2] - 2026-11-06
 
 ### Version decision / 版本判断
@@ -832,5 +950,17 @@ manifests and checksums.
 
 [0.25.1]: https://github.com/ranshiju/Ran-ASKS/releases/tag/v0.25.1
 
-[Unreleased]: https://github.com/ranshiju/Ran-ASKS/compare/v0.25.2...HEAD
 [0.25.2]: https://github.com/ranshiju/Ran-ASKS/releases/tag/v0.25.2
+
+[0.26.0]: https://github.com/ranshiju/Ran-ASKS/releases/tag/v0.26.0
+
+[0.27.0]: https://github.com/ranshiju/Ran-ASKS/releases/tag/v0.27.0
+
+[0.28.0]: https://github.com/ranshiju/Ran-ASKS/releases/tag/v0.28.0
+
+[0.28.1]: https://github.com/ranshiju/Ran-ASKS/releases/tag/v0.28.1
+
+[0.28.2]: https://github.com/ranshiju/Ran-ASKS/releases/tag/v0.28.2
+
+[Unreleased]: https://github.com/ranshiju/Ran-ASKS/compare/v0.29.0...HEAD
+[0.29.0]: https://github.com/ranshiju/Ran-ASKS/releases/tag/v0.29.0

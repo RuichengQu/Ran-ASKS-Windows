@@ -6,9 +6,61 @@ or [download the PDF edition](ASKS-Chinese-Introduction-2026-09-03.pdf).
 The dated Markdown document is the default online reading view for this
 general-user project and outreach introduction. It explains the problem ASKS
 addresses, the roles of its main knowledge surfaces, its engineering
-characteristics, and how to start using it. The PDF preserves the reviewed Word
-layout for download and printing; the repository does not rely on GitHub's PDF
-previewer.
+characteristics, and how to start using it. Starting with v0.27.0, the PDF is
+regenerated from the reviewed current Markdown, then normalized and checked for
+text coverage and rendering. Earlier releases retained the original Word layout
+and appended updates; those statements below describe their historical editions.
+The repository does not rely on GitHub's PDF previewer.
+
+## Current edition: v0.29.0 / 当前版本
+
+The 2026-11-18 compatible MINOR release adds engineering work contexts with
+bounded item/memory recovery and managed key-history updates. It also improves
+paper/meeting handoffs, source-line consistency, structural navigation and
+maintenance coverage. The current Markdown and PDF explain these behaviors;
+progress, structural checks, real-use quality and overall cost remain separate
+claims. Actual workspace instances are excluded from the public template.
+
+2026年11月18日的v0.29.0兼容新增修复与优化工作上下文、有界事项/记忆接续和受管
+关键日志，同时改进论文/会议交接、行坐标一致性、结构导航及维护覆盖。正文/PDF同步
+解释工作方式；实际项目实例不公开，结构通过不等于语义质量与总体净收益已经证明。
+以下保留此前版本的范围记录。
+
+The 2026-11-16 v0.28.2 PATCH displays only cumulative, 7-day and 30-day
+page views on the Gallery. Visits collection and retained daily aggregates
+remain available for later inspection within the provider's retention limits
+or the saved snapshot's coverage. The zero-Visits diagnosis remains unresolved;
+this is a display change, synchronized in the introduction and PDF.
+
+2026年11月16日的v0.28.2仅调整Gallery展示：首页保留三项浏览量，Visits继续采集、
+保存，可在服务保留范围或已保存汇总的覆盖范围内查询。此前零值原因仍未查明；
+正文/PDF同步这一口径，以下保留此前更新范围。
+
+The v0.28.1 PATCH separates lightweight Gallery display previews from original
+image links, reduces MPE poster transfer size on the home/detail pages and loads
+the first detail image immediately. The other reviewed WebP previews retain
+their quality. The introduction and PDF include the same reading guidance.
+
+v0.28.1按兼容修复发布：Gallery轻量预览与原图入口分开，首页/详情减少MPE海报
+传输体积，首张详情图立即加载；其余已适当压缩的WebP保持清晰度。正文/PDF同步
+阅读指引，不涉及知识流程或科学功能变化。下段描述此前v0.28.0的范围。
+
+The name remains **Agent-Native Scientific Knowledge System**, guided by
+**Interpret knowledge. Organize for use. Reason to solve.** The 2026-11-15
+revision explains the three lifecycle responsibilities, optional whole-section
+reading and evidence-reference identifiers, reliable meeting recovery, reusable
+presentation assets and cumulative Gallery statistics with an explicit start.
+Agent/API control stays separate; legacy intake and opt-in preview boundaries
+remain unchanged. Mechanical checks do not establish stable semantic quality
+or overall cost savings.
+
+2026年11月15日同步正文与同源PDF，补齐快速接入、选择性组织、使用驱动深化的职责，
+说明可选整节阅读、已读编号引用、会议恢复、素材复用及带起算日的Gallery累计统计。
+正常使用照常反哺，系统优化由明确指令触发；两种控制循环、默认legacy和预览边界保持。
+此前v0.28.0兼容MINOR发布不代表1.0成熟度或模型完整质量/净效率已通过验收。
+
+PDF由同一Markdown重新排版、规范化并核对文本与渲染。历史论文题名、实验数字、
+冻结产物与以下版本记录保持原范围；系统版本与论文产物版本分别维护。
 
 The paper remains the academic source for the project's ideas, methodology, and
 supporting evidence. The content edition was first published with the
@@ -443,3 +495,15 @@ and immutable version tags are retained.
 此前 Windows/Linux 调查保留为历史记录，不再是活动发布门槛；仓库内 skill 与持续
 工作仍支持具备所需能力的智能体调用和接续。PDF 最后一页补入相同范围说明，
 保留此前页面和不可变版本标签。
+
+The 2026-11-12 `v0.26.0` update adds opt-in selective knowledge compilation,
+source outlines, purpose-based candidate discovery, persistent-task recovery,
+and repository-owned manuscript writing capabilities. Gallery adds free
+Cloudflare analytics, public aggregate snapshots, social metadata and deployment
+version visibility. The default intake profile remains legacy; stable semantic
+quality and overall net efficiency are not certified. The PDF appends the same
+reviewed addendum and preserves earlier pages and frozen paper artifacts.
+
+2026年11月12日的 `v0.26.0` 补充选择性知识整理、篇内导航、用途检索、任务接续及
+论文写作能力；Gallery新增免费统计、公开汇总与分享/版本信息。默认摄入不变，
+不宣称稳定语义质量或整体净提效已通过。PDF追加同源补充页，保留此前页面与冻结产物。

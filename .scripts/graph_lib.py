@@ -183,7 +183,7 @@ def traversal_families(profile="", families=None, contract=None):
 # 管道版本号：影响 wiki/图边输出的建设变更才 bump。
 # 纯改名/重构不 bump；skeleton 模板/建边逻辑/prompt 调整等影响已入库内容的 bump。
 # re_ingest --outdated 据此判断哪些论文需重新摄入。
-CURRENT_PIPELINE_VERSION = 18
+CURRENT_PIPELINE_VERSION = 19
 
 RAW_DOCUMENT_SUFFIXES = {
     ".md", ".txt", ".pdf", ".doc", ".docx", ".ppt", ".pptx",
@@ -1062,7 +1062,11 @@ def extract_descriptive_id(text, concept_map, abbr_map=None):
     out = text
     for key, val in pairs:
         if key in out:
-            out = out.replace(key, val)
+            if re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 .+_\-/]*", key):
+                out = re.sub(rf"(?<![A-Za-z0-9]){re.escape(key)}(?![A-Za-z0-9])",
+                             lambda _match: val, out)
+            else:
+                out = out.replace(key, val)
     return out
 
 
@@ -1166,6 +1170,9 @@ def extract_aliases_from_md(page_path):
     fm = read_frontmatter(p)
     title = str(fm.get("title", ""))
     candidates = []
+    # This field is an explicit reusable identity declaration, not a prose guess.
+    if fm.get("type") == "people":
+        candidates.extend(parse_list_field(fm, "nickname"))
     # title 括注:抓 (中文/英文短词) 和 （中文）
     for m in re.finditer(r"[（(]([^（）()]{1,30})[)）]", title):
         cand = m.group(1).strip()

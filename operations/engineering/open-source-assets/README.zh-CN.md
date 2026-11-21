@@ -2,13 +2,26 @@
 
 [English](README.md) | [简体中文](README.zh-CN.md)
 
-## [Gallery · 看看 ASKS 做出了什么](https://ranshiju.github.io/Ran-ASKS/)
+<!-- gallery-recent:start -->
+## [Gallery · 近期作品精选](https://ranshiju.github.io/Ran-ASKS/)
 
-浏览科普展板、学术报告、双语简历和科普文章，了解每件作品用到了哪些 ASKS 功能。
+浏览近期成果，了解 ASKS 的制作能力。点击预览查看完整作品与所用功能。
 
-[![ASKS 作品精选：科普展板局部、学术报告页面与科普漫画配图](docs/assets/gallery-preview.png)](https://ranshiju.github.io/Ran-ASKS/)
+<table>
+<tr>
+<td width="33%" align="center" valign="middle"><a href="https://ranshiju.github.io/Ran-ASKS/works/presentation-assets/index.html"><img src="gallery/works/presentation-assets/cover.webp" width="280" alt="PPT 素材库"></a></td>
+<td width="33%" align="center" valign="middle"><a href="https://ranshiju.github.io/Ran-ASKS/works/layer-edelstein-academic-talk/index.html"><img src="gallery/works/layer-edelstein-academic-talk/cover.webp" width="280" alt="层 Edelstein 效应学术报告"></a></td>
+<td width="33%" align="center" valign="middle"><a href="https://ranshiju.github.io/Ran-ASKS/works/asks-introduction/index.html"><img src="gallery/works/asks-introduction/cover.webp" width="280" alt="ASKS 总介绍"></a></td>
+</tr>
+<tr>
+<td align="center"><a href="https://ranshiju.github.io/Ran-ASKS/works/presentation-assets/index.html"><strong>PPT 素材库</strong></a><br><sub title="收录日期">2026-11-14</sub></td>
+<td align="center"><a href="https://ranshiju.github.io/Ran-ASKS/works/layer-edelstein-academic-talk/index.html"><strong>层 Edelstein 效应学术报告</strong></a><br><sub title="收录日期">2026-11-05</sub></td>
+<td align="center"><a href="https://ranshiju.github.io/Ran-ASKS/works/asks-introduction/index.html"><strong>ASKS 总介绍</strong></a><br><sub title="收录日期">2026-11-03</sub></td>
+</tr>
+</table>
 
 **[浏览全部作品 →](https://ranshiju.github.io/Ran-ASKS/)**
+<!-- gallery-recent:end -->
 
 ---
 
@@ -37,26 +50,65 @@ Markdown 版是默认在线阅读入口。PDF 保留用于下载和打印，不�
 论文侧重阐述学术思想、方法论与实验依据。中文说明更侧重项目介绍和传播，帮助
 一般使用者理解 ASKS 解决什么问题、具有哪些特点，以及如何开始使用。
 
-**ASKS（Agent-Driven Scientific Knowledge System，智能体驱动的科学知识系统）**
+**ASKS（Agent-Native Scientific Knowledge System，智能体原生的科学知识系统）**
 是一个面向持续科研工作的持久化、来源可追溯知识系统。Ran-ASKS 是它的
 源代码可用工程实现。
 
-**大语言模型负责解释，嵌入负责组织，图结构由此涌现。** 每份科学资料都被
-完整保留，同时 ASKS 将其编译为可读知识和持续演化的图，使研究者与智能体
-能够在后续工作中检查、导航、修订和继承这些知识。导航结构允许近似，但证据
-路径始终可以追溯。
+**Interpret knowledge. Organize for use. Reason to solve.**
+
+**理解知识，组织以供使用，推理以解决问题。** 来源完整保留，可读知识与导航
+按实际用途编译，让研究者与智能体能够检查、修订和接续已有工作。导航允许近似，
+事实答案仍须回到绑定具体版本的原始证据。
 
 ![ASKS 中的科学知识编译](docs/assets/scientific-knowledge-compilation.png)
 
 *保留的来源被编译为互补的 Wiki 与图结构界面。这些界面为后续工作提供导航，
 而事实使用最终返回到具有明确地址的来源证据。*
 
-## v0.25.2 的主要改进
+## 近期更新：v0.29.0
 
-主仓库的发布校验与运行时 CI 现仅在 macOS 执行，与实际维护版本一致。
-Windows 和 Linux 不属于本仓库的支持与发布验收范围。skill 与持续工作仍按仓库内
-协议交付给具备相应能力的智能体；这种可移植性不等于其他操作系统兼容承诺。
-已经落地的共享可靠性修复保留。
+修复与优化新增仓库内工程工作区：当前事项、关键尝试、适用记忆与证据可以跨会话接续。
+`workspace context` 有界读取当前事项和有效记忆，`item log` 经受管更新追加关键历史；
+工作进度、回归、自然使用质量与总体成本分别记录。
+使用方式见[持续工作区](operations/WORKSPACE.md)与[修复和优化](operations/engineering/repair-log.md)。
+
+论文与会议摄入补齐可执行的宿主接管，初始、失败恢复和接续入口提供一致的内容协议，
+保留原预算与控制边界。论文阅读统一原文行坐标并提供有界结构目录；引用支持范围、
+局部身份语境和维护覆盖更加明确。结构校验仍不能认证语义准确或总体净成本下降。
+
+以下既有能力继续提供。
+
+Gallery 首页仅显示累计、近7天和近30天浏览量。访问次数继续采集并保留在汇总记录中，
+今后仍可查询；隐藏展示不改变数据，也不代表此前零值原因已经查明。
+轻量预览、原始成品下载及下列既有能力继续保留。
+
+ASKS 的全称为 **Agent-Native Scientific Knowledge System（智能体原生的科学知识系统）**。
+核心观点是 **Interpret knowledge. Organize for use. Reason to solve.**
+本次兼容更新重点改进“找到资料—读到依据—形成可复用成果”的交接。
+
+来源目录可显式提供预算内的完整 Markdown 章节入口（`--include-sections`）。空目录
+建议同源正文搜索；正文无候选时说明限制，不提供虚构的阅读目标。API 查询可选
+`run-api --citation-format refs`，由程序展开实际成功读取且保留的 Raw 片段编号。
+合法引用和完整章节都不等于答案已经保留全部条件。
+
+会议摄入统一领域模板与恢复行为，保留明确身份确认和暂定纠正，避免恢复时重复已完成
+的事务步骤；知识读取让正文、元数据和哈希来自同一文件快照。正常使用照常完成必要
+补读、纠错与知识反哺；调参、对照实验和系统修改只在明确的优化指令下开展。
+
+新增可复用的 PPT 素材库，支持本地收藏、换色及原生 PPTX/SVG/PNG 复用；通用本地
+扩展入口可调用独立安装的功能包，私人包及工作实例不进入公开模板。Gallery 新增
+获准公开的素材作品、README 近期作品预览，以及标注起算日和缺期的累计浏览量/
+访问次数，保留近7天和30天统计。
+
+默认摄入仍为 `legacy`，Source-first/selective 与向量检索须显式使用。快速接入、
+选择性组织和使用驱动深化是生命周期职责，不是强制三轮模型处理。API 语义错误和
+完整质量/成本收益仍在验证；本版不宣告1.0稳定承诺，也不将未通过的实验切为默认。
+
+### Agent-native 在这里意味着什么
+
+当前宿主 Agent 决定读什么、如何推理；共享确定性工具负责来源绑定、校验与事务。
+API 用户保留由程序控制的独立循环和受限 worker，支持的工作流仍可使用子 agent。
+Agent 不隐式回落到 API 模型。以下说明保留 macOS 维护范围及可选依赖边界。
 
 论文评估先提炼核心科学问题，再逐条分类贡献、给出 1–10 分重要性评分，并单独评价
 证据强度，建议强调顺序与补证事项。评分不是录用概率。摘要和全文改进在实质改稿前
@@ -98,8 +150,8 @@ KU 保存完整表述、必要条件、不确定性和绑定具体版本的来�
 这些产物仍是知识草稿，不是经过认证的科学结论。
 
 产物要求由用途决定：导航帮助找到材料，知识表示保留含义与关键条件，事实回答回到 Raw。
-联合检索汇集 Source、KU/Question 与 Wiki/Graph，并提供后续读取动作。Source/KU 当前
-使用词汇检索，未实现自动跨语言语义召回。实际使用发现缺口后，可定向维护知识对象。
+联合检索汇集 Source、KU/Question 与 Wiki/Graph，并提供后续读取动作。Source/KU 默认
+使用词汇检索，显式混合检索可使用已建立且有效的向量。实际使用发现缺口后，可定向维护知识对象。
 
 已定位 KU 时，可在 `knowledge prepare` 或 `knowledge run` 中成对传入
 `--target KU-ID` 与 `--source-locator '<当前解析的Raw路径>#L起-L止'`，最多指定五段。
@@ -109,6 +161,50 @@ KU 保存完整表述、必要条件、不确定性和绑定具体版本的来�
 自动材料包补齐完整方法名识别，并用来源确认的 focus 名称约束无关跨来源上下文，
 保留同源与主题短语匹配。它仍是有界词汇导航，背景或跨语言目标可能漏召；
 离线材料包缩小不代表 API 已提速或最终语义质量已得到同等保证。
+
+### 只整理当前需要的知识
+
+`--strategy selective` 使用精简的原文首包与已有知识候选，可直接给出必要增量、
+零新增，或按预算补读原文及维护旧知识所需的完整依据。已读材料与已提交操作支持接续。
+
+```bash
+python3 .scripts/wg.py ingest /absolute/paper.md --profile source-first --knowledge agent --strategy selective --focus '为实现该方法整理必要条件'
+# 使用摄入返回的Source ID，再读取目录返回的Raw地址。
+python3 .scripts/wg.py source-outline S-ID --query 'Table'
+python3 .scripts/wg.py read-raw 'academic/raw/sources/.../paper.md#L10-L30'
+```
+
+将示例ID和地址换成前一步的实际返回值。宿主按 `agent-task-v1` 完成暂存产物，
+再使用原有check/apply提交；API执行须显式选择已配置API后端及 `--knowledge api`。
+候选发现增加任务表述的有界词汇查询，任务词只帮助导航，不作为事实或同一性证据。
+篇内目录提供章节和题注位置，不保证完整表体已读；实际使用仍须核对必要Raw上下文。
+
+### 让向量服务于发现
+
+| 产物 | 作用 | 下一步读取 |
+| --- | --- | --- |
+| 原文片段向量 | 在指定资料或已索引来源中发现相关表达，可辅助跨语言匹配 | 返回的 Raw 地址及必要上下文 |
+| Statement 知识向量 | 找到与当前用途有关的、可修订的已有解释 | 完整 KU 及绑定版本的原文依据 |
+| Wiki 与 Graph | 解释主题，沿有用关系导航 | 相关知识与 Raw 来源 |
+
+配置 embedding 服务后，只为选定对象显式建立投影：
+
+```bash
+# 用本库实际返回的来源ID、知识ID替换 S-ID / KU-ID。
+python3 .scripts/source_vectors.py build S-ID
+python3 .scripts/wg.py source-search '实现该方法的条件' --source-id S-ID --retrieval hybrid
+python3 .scripts/knowledge_vectors.py build KU-ID
+python3 .scripts/wg.py ku-search '实现该方法的条件' --retrieval hybrid
+```
+
+`--source-id` 在候选限额前限定单份资料，省略则跨来源搜索。Source 是文档身份，
+并非固定长度的片段；其原有正文片段可对应多个向量窗口，命中仍回到原来的阅读单位。
+向量增加访问路径，不替代知识或来源，也不裁决两个主张是否相同或正确。
+
+查询不会自动为缺失文档补建向量；混合检索可能调用配置的服务编码查询文本，
+并披露覆盖与失败，保留词汇结果。来源或 KU 修订后，只需按需重建受影响对象。
+摄入候选和联合发现保持当前词汇默认，不自动向量化全库。候选排名改善须与
+最终答案质量、后续维护和完整成本分别评价。
 
 详见 [Source-first](operations/engineering/source-first-ingestion.md)、
 [KU](operations/engineering/knowledge-units.md)、[产物用途](operations/engineering/artifact-use-contracts.md)
@@ -257,6 +353,29 @@ PATCH／MINOR／MAJOR，不按文件数或行数排号；脚本记录依据、�
 （`IMAGE_OCR_ALLOW_REMOTE` 默认 false），不改变语义 backend，也不冒充人工复核。
 
 ## 已注册的产物工作流
+
+论文撰写与优化是 research 工作区中的持续工作：用 manuscript 事项保存原稿、当前版本、
+认可定位与下一步，question 事项记录文献需求，受管摄入后可接续原写作位置。
+[工作规范](operations/research/manuscript-improvement.md)包含初始化、恢复和交付方法；
+落笔使用 `python3 .scripts/route.py --capability write --capability-profile academic-manuscript`。
+规范与必要模板随源码发布，实际稿件和工作实例保持私有。
+
+完整引言使用 `python3 .scripts/route.py --capability manuscript-introduction`，基于或参考已有稿件，
+复用核心科学问题、贡献与背景动机，交付带引用的完整引言及简短说明。
+[引言规范](operations/research/manuscript-introduction.md)也可由其他智能体直接读取；全文改进复用同一能力。
+
+背景与动机使用 `python3 .scripts/route.py --capability manuscript-motivation`，综合稿件、
+已有引用及相关知识库与公开来源，返回摘要用一至两句话和引言用两至三段。
+[功能规范](operations/research/manuscript-motivation.md)要求两版主线一致，并核验文献判断。
+
+论文取标题使用 `python3 .scripts/route.py --capability manuscript-title`，综合核心科学问题、
+贡献排序与全文证据，给出候选、首选及推荐理由。其他智能体可直接读取仓库内
+[标题规范](operations/research/manuscript-title.md)；提出候选不自动替换稿件标题。
+
+核心科学问题可独立凝练：`python3 .scripts/route.py --capability manuscript-question`。
+宿主 Agent 核对稿件，区分一般科学问题、本文切入点与证据范围，兼顾科学性、概念清晰和
+语言精炼。其他智能体也可直接读取仓库内[功能规范](operations/research/manuscript-question.md)。
+贡献评分通过 `manuscript-evaluation` 复用已认可的问题；单独凝练不自动改稿。
 
 规范运行时功能注册表统一任务路由、CLI 暴露、backend 归属和机械校验。注册表明确
 区分研究、前沿等持续工作与创建或更新受管产物的用户功能，因此不需要把每项

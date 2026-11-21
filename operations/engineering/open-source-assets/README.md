@@ -1,14 +1,27 @@
-# Ran-ASKS: Agent-Driven Scientific Knowledge System
+# Ran-ASKS: Agent-Native Scientific Knowledge System
 
 [English](README.md) | [简体中文](README.zh-CN.md)
 
-## [Gallery · See what ASKS can make](https://ranshiju.github.io/Ran-ASKS/)
+<!-- gallery-recent:start -->
+## [Gallery · Recent highlights](https://ranshiju.github.io/Ran-ASKS/)
 
-Explore science posters, academic talks, bilingual CVs and illustrated articles, with concise notes on the ASKS functions used.
+Explore recent ASKS creations and the capabilities behind them. Select a preview to see the complete work.
 
-[![Selected ASKS works: a science-poster detail, an academic slide and a popular-science illustration](docs/assets/gallery-preview.png)](https://ranshiju.github.io/Ran-ASKS/)
+<table>
+<tr>
+<td width="33%" align="center" valign="middle"><a href="https://ranshiju.github.io/Ran-ASKS/works/presentation-assets/index.html"><img src="gallery/works/presentation-assets/cover.webp" width="280" alt="PPT Asset Library"></a></td>
+<td width="33%" align="center" valign="middle"><a href="https://ranshiju.github.io/Ran-ASKS/works/layer-edelstein-academic-talk/index.html"><img src="gallery/works/layer-edelstein-academic-talk/cover.webp" width="280" alt="Layer Edelstein Effect"></a></td>
+<td width="33%" align="center" valign="middle"><a href="https://ranshiju.github.io/Ran-ASKS/works/asks-introduction/index.html"><img src="gallery/works/asks-introduction/cover.webp" width="280" alt="Introducing ASKS"></a></td>
+</tr>
+<tr>
+<td align="center"><a href="https://ranshiju.github.io/Ran-ASKS/works/presentation-assets/index.html"><strong>PPT Asset Library</strong></a><br><sub title="Date added">2026-11-14</sub></td>
+<td align="center"><a href="https://ranshiju.github.io/Ran-ASKS/works/layer-edelstein-academic-talk/index.html"><strong>Layer Edelstein Effect</strong></a><br><sub title="Date added">2026-11-05</sub></td>
+<td align="center"><a href="https://ranshiju.github.io/Ran-ASKS/works/asks-introduction/index.html"><strong>Introducing ASKS</strong></a><br><sub title="Date added">2026-11-03</sub></td>
+</tr>
+</table>
 
 **[Browse all works →](https://ranshiju.github.io/Ran-ASKS/)**
+<!-- gallery-recent:end -->
 
 ---
 
@@ -40,15 +53,14 @@ The paper develops the academic ideas, methodology, and supporting evidence.
 The Chinese introduction is a more accessible, use-oriented project guide for
 general readers who want to understand what ASKS does and how to approach it.
 
-**ASKS (Agent-Driven Scientific Knowledge System)** is a persistent,
+**ASKS (Agent-Native Scientific Knowledge System)** is a persistent,
 source-traceable knowledge system for sustained scientific work. Ran-ASKS is
 its source-available engineering implementation.
 
-**LLMs interpret. Embeddings organize. Graphs emerge.** Each scientific source
-remains preserved while ASKS compiles it into readable knowledge and an
-evolving graph that researchers and agents can inspect, navigate, revise, and
-inherit across later work. The navigation map may be approximate; the evidence
-path remains traceable.
+**Interpret knowledge. Organize for use. Reason to solve.** Sources remain
+preserved, while readable knowledge and navigation are compiled for actual uses.
+Researchers and agents can inspect, revise and inherit this work. Navigation may
+be approximate; factual answers return to version-bound source evidence.
 
 ![Scientific knowledge compilation in ASKS](docs/assets/scientific-knowledge-compilation.png)
 
@@ -56,13 +68,66 @@ path remains traceable.
 These surfaces guide later work while factual use returns to source-addressed
 evidence.*
 
-## What changes in v0.25.2
+## Recent updates: v0.29.0
 
-The main repository's release and runtime CI now run only on macOS, matching
-its maintained edition. Windows and Linux are outside this repository's support
-and release gates. Repository-owned skills and persistent-work recovery remain
-available to capable Agent hosts; that portability does not imply support for
-another operating system. Existing shared reliability fixes are retained.
+Repair and optimization work now has a repository-owned engineering workspace:
+current issues, key attempts, scoped memories and evidence remain available across
+Agent sessions. `workspace context` retrieves bounded current records and effective
+memories; `item log` appends decision-bearing history through the managed update path.
+Progress, regression checks, real-use quality and overall cost are recorded separately.
+See [Workspace](operations/WORKSPACE.md) and [Repair and optimization](operations/engineering/repair-log.md).
+
+Paper and meeting intake provide executable host handoffs, preserve recovery budgets
+and expose the content protocol across initial, fallback and resume paths. Paper
+reading shares the consumer's source-line convention and offers bounded structural
+outlines. Citation support, local identity context and maintenance coverage are made
+explicit; structural checks do not certify semantic accuracy or net cost savings.
+
+The following capabilities from earlier releases remain available.
+
+Gallery statistics now show only cumulative, 7-day and 30-day page views.
+Visits remain collected and retained in aggregate snapshots for later lookup;
+hiding them does not change the data or resolve the earlier zero-count question.
+Lightweight previews, original downloads and the earlier capabilities below remain available.
+
+ASKS is **Agent-Native Scientific Knowledge System**, guided by
+**Interpret knowledge. Organize for use. Reason to solve.** This compatible
+release improves how discovered material becomes usable evidence and reusable work.
+
+Source outlines can explicitly offer complete Markdown sections within the
+existing reading budget (`--include-sections`). Empty outlines suggest same-source
+body search; empty body searches report their limits without inventing a reading
+target. API queries can opt into `run-api --citation-format refs`: the program
+expands identifiers only for retained, successfully read Raw evidence. Neither a
+valid reference nor a complete section proves that an answer preserves every condition.
+
+Meeting intake now aligns domain templates and recovery, preserves explicit
+identity confirmations and tentative corrections, and avoids repeating completed
+transaction steps. Knowledge reads bind text and metadata to one file snapshot.
+Normal use includes needed reading, correction and knowledge feedback; tuning,
+comparison experiments and system changes run only when explicitly requested.
+
+A reusable presentation-asset library supports local collection, recoloring and
+native PPTX/SVG/PNG reuse. A generic local-extension entry dispatches separately
+installed packages; private packages and working records are excluded from this
+public template. The Gallery adds an approved asset collection, recent-work
+README previews and cumulative views/visits with a stated starting date and gap
+coverage, alongside the existing seven/thirty-day statistics.
+
+The default intake remains `legacy`; Source-first/selective and vector retrieval
+remain opt-in. Source access, selective organization and use-driven refinement
+are lifecycle responsibilities, not three mandatory model passes. API semantic
+errors and overall quality/cost gains remain under evaluation. This development
+release does not declare 1.0 stability or make previously rejected experiments defaults.
+
+### Agent-native in practice
+
+The host Agent decides what to read and how to reason; shared deterministic tools
+handle source binding, validation and transactions. API users retain a separate
+program-controlled loop and bounded workers. Subagents remain available where
+the selected workflow supports them. Agent execution does not silently fall back
+to an API model. [Installation and supported workflows](#using-real-material)
+describe the maintained macOS edition and optional dependencies.
 
 Manuscript evaluation identifies the core scientific question, classifies each
 contribution and scores its importance from 1 to 10, with a separate assessment
@@ -123,8 +188,9 @@ knowledge objects, not certified scientific conclusions.
 Artifact requirements follow their use: navigation should help find material;
 knowledge should preserve meaning and essential conditions; factual answers must
 return to Raw. Unified discovery combines Source, KU/Question and Wiki/Graph
-candidates and supplies the next reading action. Source/KU search is lexical,
-not automatic cross-language semantic retrieval. Use-triggered maintenance can
+candidates and supplies the next reading action. Source/KU search defaults to
+lexical retrieval; explicit hybrid search can use valid, prebuilt vectors.
+Use-triggered maintenance can
 repair a bounded knowledge object without recompiling the whole document.
 
 For an already located KU, pair `--target KU-ID` with one or more
@@ -139,6 +205,60 @@ names to limit unrelated cross-source context. Same-source and topic-phrase
 matches remain available. This is bounded lexical navigation: background or
 cross-language targets can still be missed, and smaller offline packets do not
 establish faster API completion or unchanged final semantic quality.
+
+### Select only the knowledge needed now
+
+`--strategy selective` starts with a smaller source packet and existing knowledge
+candidates. It can finish with a useful delta or no new knowledge, or request
+bounded source passages and complete old evidence before maintaining a KU.
+Already-read evidence and completed operations survive task resumption.
+
+```bash
+python3 .scripts/wg.py ingest /absolute/paper.md --profile source-first --knowledge agent --strategy selective --focus 'Explain the method for implementation'
+# Use the Source ID returned by intake; read the returned Raw locators.
+python3 .scripts/wg.py source-outline S-ID --query 'Table'
+python3 .scripts/wg.py read-raw 'academic/raw/sources/.../paper.md#L10-L30'
+```
+
+Replace `S-ID` and the sample locator with values from the preceding results.
+The host follows the returned `agent-task-v1` inputs and outputs, then uses the
+existing check/apply path. For API execution, explicitly select `--knowledge api`
+under the configured API backend. Candidate discovery also uses the task wording
+as a bounded lexical query; it supplies navigation, not evidence or a semantic
+identity decision. A source outline locates headings and captions, not necessarily
+the complete table body. Read the necessary Raw context before using facts.
+
+### Use vectors where they help discovery
+
+| Surface | Role | What to read next |
+| --- | --- | --- |
+| Source passage vectors | Find relevant wording, including possible cross-language matches, within one chosen source or the indexed collection | The returned Raw locator and necessary surrounding context |
+| Statement KU vectors | Find an existing, revisable interpretation for the current purpose | The full KU and its version-bound source evidence |
+| Wiki and Graph | Explain topics and navigate useful relationships | Relevant knowledge and Raw sources |
+
+After configuring an embedding service, explicitly build selected projections:
+
+```bash
+# Replace S-ID / KU-ID with actual IDs returned by your workspace.
+python3 .scripts/source_vectors.py build S-ID
+python3 .scripts/wg.py source-search 'conditions for implementing this method' --source-id S-ID --retrieval hybrid
+python3 .scripts/knowledge_vectors.py build KU-ID
+python3 .scripts/wg.py ku-search 'conditions for implementing this method' --retrieval hybrid
+```
+
+`--source-id` restricts discovery to that source before candidate limits; omitting
+it searches across sources. A source is a document identity, not a fixed-length
+chunk. Its existing passages may use multiple vector windows, but all matches
+return to the original reading units. Vectors add access paths without replacing
+knowledge or sources, and do not decide whether two claims are identical or true.
+
+Queries never build missing document vectors. Hybrid queries may call the
+configured embedding service for the query text; coverage and failures are
+reported, with lexical results retained. After a source or KU revision, rebuild
+only the affected selected objects. Compilation candidates and unified discovery
+retain their current lexical defaults; this is not automatic whole-library
+vectorization. Better candidate ranking alone does not establish better answers
+or lower total cost.
 
 See [Source-first](operations/engineering/source-first-ingestion.md),
 [Knowledge Units](operations/engineering/knowledge-units.md),
@@ -296,6 +416,38 @@ explicit upload permission (`IMAGE_OCR_ALLOW_REMOTE=false` by default); choosing
 that adapter does not switch the semantic backend or imply human review.
 
 ## Registered artifact workflows
+
+Manuscript drafting and revision continue inside a research workspace. A manuscript
+item tracks baseline and current files, accepted decisions and the next action;
+question items track literature needs and the writing location to resume after managed ingestion.
+The [workflow](operations/research/manuscript-improvement.md) provides initialization and recovery instructions.
+For drafting, use `python3 .scripts/route.py --capability write --capability-profile academic-manuscript`.
+Reusable instructions and templates ship with the repository; manuscripts and work instances remain private.
+
+For a complete introduction, run `python3 .scripts/route.py --capability manuscript-introduction`.
+Use the existing manuscript as the basis or reference, and reuse the scientific question,
+contribution assessment and motivation to draft a cited introduction. Other Agent hosts
+can read the [guide](operations/research/manuscript-introduction.md) directly; the full-manuscript workflow reuses it.
+
+For background and motivation, run `python3 .scripts/route.py --capability manuscript-motivation`.
+The host Agent uses the manuscript, existing citations and relevant knowledge-base
+and public sources to draft one or two sentences for the abstract and two or three
+paragraphs for the introduction. The [guide](operations/research/manuscript-motivation.md)
+keeps both versions aligned and requires verifiable support for literature claims.
+
+For manuscript titles, run `python3 .scripts/route.py --capability manuscript-title`.
+The host Agent combines the scientific question, ranked contributions and full-text
+evidence to propose candidates and recommend one. The repository-owned
+[title guide](operations/research/manuscript-title.md) is also readable by other
+Agent hosts; proposing titles does not automatically replace the manuscript title.
+
+Core scientific questions can be refined independently with
+`python3 .scripts/route.py --capability manuscript-question`. The host Agent
+checks the manuscript and distinguishes the general question, the study's
+specific approach and the scope of its evidence. The repository-owned
+[guide](operations/research/manuscript-question.md) also supports hosts that
+read file instructions directly. Contribution scoring reuses the result through
+`manuscript-evaluation`; question refinement does not automatically edit the manuscript.
 
 The canonical runtime function registry keeps task routing, CLI exposure,
 backend ownership, and validation aligned. It distinguishes ongoing work,

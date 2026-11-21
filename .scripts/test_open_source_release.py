@@ -409,8 +409,9 @@ def main() -> None:
         assert introduction_markdown.is_file()
         assert introduction_markdown.stat().st_size > 10_000
         introduction_text = introduction_markdown.read_text(encoding="utf-8")
-        assert introduction_text.startswith("# ASKS 智能知识系统\n")
-        assert "assets/knowledge-compilation-zh.png" in introduction_text
+        assert introduction_text.startswith("# ASKS")
+        assert "Agent-Native Scientific Knowledge System" in introduction_text
+        assert "Interpret knowledge. Organize for use. Reason to solve." in introduction_text
         assert "assets/author-research-portrait.png" in introduction_text
         assert introduction_pdf_relative.rsplit("/", 1)[-1] in introduction_text
         assert "/tmp/" not in introduction_text
@@ -568,7 +569,7 @@ def main() -> None:
         assert "e1_experiment_workspace:" not in graph_text
         assert "e1_experiment_plan:" not in graph_text
         assert "e1_analysis:" not in graph_text
-        assert "path: projects/ASKS" not in graph_text
+        assert "path: projects/知识系统研究与建设/ASKS" not in graph_text
         assert "path: projects/ForBetterScience" not in graph_text
         graph_check = subprocess.run(
             [sys.executable, ".scripts/engineering_graph.py", "validate"],

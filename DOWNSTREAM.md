@@ -40,14 +40,14 @@ endorsement by the Ran-ASKS maintainer.
 
 | Field | Value |
 | --- | --- |
-| Version | **0.25.2** |
-| Commit | `9eea1fa15621fa5a16eb90f17d8309d0ba7759f5` |
-| Upgraded on | 2026-11-11 |
-| Previous baseline | 0.22.0 |
+| Version | **0.29.0** |
+| Commit | `34e8d31214b9` |
+| Upgraded on | 2026-11-21 |
+| Previous baseline | 0.25.2 |
 
 Earlier baselines: v0.6.0 (initial port, branch `backup-v0.6.0-port`),
 v0.8.0 (branch `backup-v0.8.0-port`), v0.10.0, v0.15.0, v0.16.0, v0.17.0,
-v0.22.0. The `upstream` remote points at the Ran-ASKS public tree.
+v0.22.0, v0.25.2 (branch `backup-v0.25.2-port`). The `upstream` remote points at the Ran-ASKS public tree.
 
 Since v0.25.2 upstream scopes its maintenance and release verification to
 macOS only; its earlier Windows/Linux work is described there as historical
@@ -57,7 +57,7 @@ keeps upstream's API in that file unchanged and appends its own helpers below
 it, so both sets of callers resolve. Upstream's `fsync_path` already behaves
 the way the port's did on Windows and replaces it.
 
-**Every upstream commit on `upstream/main` at v0.25.2 is merged into this
+**Every upstream commit on `upstream/main` at v0.29.0 is merged into this
 port's `main`.** The port is kept in step with upstream release by release;
 it never forks the method. Merges use a real `git merge` so that hand-written
 Windows fixes in non-conflicting files are preserved — only conflicting files
@@ -70,16 +70,31 @@ Same Windows machine, same command
 
 | Tree | Tests | Failing |
 | --- | --- | --- |
-| Clean upstream v0.25.2 | 1009 | 168 |
-| This port, v0.25.2 | 1009 | 72 |
+| Clean upstream v0.29.0 | 1209 | 634 |
+| This port, v0.29.0 | 1209 | 88 |
 
-(At the v0.22.0 baseline: upstream 498 tests / 256 failing, this port
-741 / 70.)
+Each test file was run separately with a 5-minute limit. `test_local_extension`
+hangs on Windows in both trees and is counted as not run.
 
-Of the 1009 tests, one passes upstream and fails here; it fails only in a
-checkout that has a local `.env` (another module loads it into the
-environment) and passes when run alone or in a clean clone. 94 tests that
-fail on clean upstream pass here. The remaining failures are mostly platform
+(At the v0.25.2 baseline: upstream 1009 tests / 168 failing, this port
+1009 / 72. At v0.22.0: upstream 498 / 256, this port 741 / 70.)
+
+No test fails here that passes on clean upstream; 522 tests that fail on
+clean upstream pass here. Most of that gap is one check new in upstream
+v0.26: `project_paths.py` refused any path whose `str()` contains a
+backslash, and on Windows `str(Path)` always does, so every `Path` argument
+was rejected ("Repository-relative path required"). The port checks the
+caller's own spelling instead (a `str` as given, a `Path` via `as_posix()`),
+which is identical on POSIX. This is a hand fix, not a codemod rule; merges
+carry it forward through the three-way merge of port changes.
+
+Merging v0.29.0: the 14 conflicting files were rebuilt as *new upstream +
+codemod*, then the port's remaining hand changes in them (computed against
+*old upstream + codemod*) were three-way merged on top; where upstream had
+rewritten the code, upstream's version was kept and the same mechanical
+fixes re-applied.
+
+The remaining failures are mostly platform
 limits: creating symbolic links needs administrator rights or Developer Mode,
 plus POSIX-only `fork` and `fc-list`.
 

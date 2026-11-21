@@ -552,12 +552,16 @@ def test_exhausted_revision_handoff_uses_full_protocol_without_inline_source():
         )
         assert ok, error
         assert state["_awaiting_agent_wiki_slots"] is True
-        assert state["agent_write_to"].endswith("agent-meeting-compiler.txt")
-        assert "<<<PREPROCESS>>>" in state["agent_prompt"]
-        assert "<<<WIKI>>>" in state["agent_prompt"]
-        assert "<<<MEETING_IR>>>" in state["agent_prompt"]
-        assert "任老师讨论知事库。" not in state["agent_prompt"]
-        assert state["source"] in state["agent_prompt"]
+        task = state["agent_task"]
+        assert state["status"] == "prepared"
+        assert task["outputs"][0]["path"].endswith("agent-meeting-compiler.txt")
+        assert all(marker in task["protocol"]["template"] for marker in ["<<<PREPROCESS>>>", "<<<WIKI>>>", "<<<MEETING_IR>>>"])
+        assert "agent_prompt" not in state and "agent_write_to" not in state
+        assert task["inputs"][0]["path"] == state["source"]
+        assert task["commands"]["resume"] == f"python3 .scripts/ingest_meeting.py --resume {state['transaction_id']}"
+        view = meeting.inbox_state.operation_view(state, REPO)
+        assert view["next_action"] == "write_outputs" and view["allowed_actions"] == ["resume"]
+        assert task["issues"] == ["缺少 ## Content 段"]
         assert state["meeting_compiler"]["reason"] == "wiki_revision_budget_exhausted"
     finally:
         shutil.rmtree(work)
@@ -1001,10 +1005,39 @@ def test_real_worker_protocol_retry_stops_before_commit():
             result = meeting.ingest_pipeline.run_pipeline(state, spec, lambda *args, **kwargs: None)
         assert len(calls) == 2
         assert calls[1]["messages"][2]["content"] == failed
-        assert result["status"] == "agent_required"
+        assert result["status"] == "prepared"
         assert len(result["meeting_compiler_attempts"]) == 2
         assert not result.get("wiki_content") and not result.get("slots_content")
         assert not (work / "wiki.md").exists() and not (work / "corrected.txt").exists()
+        attempts = json.dumps(result["meeting_compiler_attempts"], sort_keys=True)
+        recovery = json.dumps(result["recovery"], sort_keys=True)
+        task = result["agent_task"]
+        failed_input = next(row for row in task["inputs"] if row["name"] == "failed_compiler_output")
+        assert failed_input["path"].endswith("compiler-attempt-2.json")
+        assert task["context"]["compiler_diagnostic"]["message"] == "Extra data"
+        assert result["meeting_compiler"]["model_calls"] == 1
+        # Missing output stays prepared without another model call or budget change.
+        with patch.object(meeting.ingest_pipeline, "_save"), patch.object(meeting, "run_api_meeting_compiler", side_effect=AssertionError("no API after handoff")):
+            meeting.ingest_pipeline.run_pipeline(state, spec, lambda *a, **kw: None)
+            assert state["status"] == "prepared"
+            (REPO / task["outputs"][0]["path"]).write_text(_output() + "\n<<</MEETING_IR>>>")
+            class ReachedValidation(Exception):
+                pass
+            def validated(current):
+                assert current["agent_task"]["status"] == "consumed"
+                assert current["transaction_id"] == task["transaction_id"]
+                raise ReachedValidation
+            spec["steps"]["validate_wiki"] = validated
+            try:
+                meeting.ingest_pipeline.run_pipeline(state, spec, lambda *a, **kw: None)
+            except ReachedValidation:
+                pass
+            else:
+                raise AssertionError("resume must consume output through the original validator")
+        assert state["agent_task"]["status"] == "consumed"
+        assert json.dumps(state["meeting_compiler_attempts"], sort_keys=True) == attempts
+        assert json.dumps(state["recovery"], sort_keys=True) == recovery
+        assert state["meeting_compiler"]["diagnostic_summary"]["normalizations"] == ["MEETING_IR.exact_closing_marker"]
     finally:
         shutil.rmtree(work)
 
@@ -1068,7 +1101,7 @@ def test_invalid_record_patch_exhausts_existing_revision_budget_without_commit()
                 patch.object(meeting.ingest_pipeline, "_save"):
             result = meeting.ingest_pipeline.run_pipeline(state, spec, lambda *args, **kwargs: None)
         assert len(calls) == 2 and "[修复请求]" in calls[1]
-        assert result["status"] == "agent_required"
+        assert result["status"] == "prepared"
         assert len(result["meeting_compiler_attempts"]) == 2
         saved = json.loads((work / "compiler-attempt-2.json").read_text(encoding="utf-8"))
         assert saved["response_text"] == "{}" and saved["assembled_output"] == failed
@@ -1148,6 +1181,19 @@ def test_source_binding_rebases_all_yaml_styles_in_both_backends():
                 assert (work / "wiki.md").read_text(encoding="utf-8") == state["wiki_content"]
             finally:
                 shutil.rmtree(work)
+
+
+def test_wiki_validation_rejects_meeting_type_from_another_domain():
+    for domain, page_type in (("academic", "conference-summary"), ("admin", "meeting-summary"), ("business", "meeting-summary")):
+        source = f"{domain}/raw/conferences/2026/test/input.txt"
+        wiki = meeting.bind_meeting_source(_proposal()["wiki_markdown"], source)
+        wiki = wiki.replace("type: conference-summary", f"type: {page_type}")
+        state = {"wiki_path": f"{domain}/wiki/conferences/test", "raw_dir": source.rsplit("/", 1)[0],
+                 "source_filename": "input.txt", "wiki_content": wiki}
+        assert meeting.step_validate_wiki(state) == []
+        wrong_type = "meeting-summary" if domain == "academic" else "conference-summary"
+        state["wiki_content"] = wiki.replace(f"type: {page_type}", f"type: {wrong_type}")
+        assert any("type 应为" in error for error in meeting.step_validate_wiki(state))
 
 
 def test_wiki_validation_rejects_noncanonical_or_missing_sources():
@@ -1407,7 +1453,185 @@ def test_unsupported_acronym_is_rejected_before_meeting_staging():
         shutil.rmtree(work)
 
 
+def test_domain_contract_is_shared_by_generation_validation_and_publication():
+    import ingest_inbox
+    for domain, cfg in meeting.MEETING_DOMAINS.items():
+        work = _workspace()
+        try:
+            state = _state(work)
+            state["subproject"] = domain
+            calls = []
+            def runner(fields):
+                calls.append(fields)
+                return SimpleNamespace(status="compiled", reason="proposal_ready", proposal=_proposal(),
+                                       trace=lambda: {"status": "compiled"})
+            with patch.object(meeting, "ingest_mode", return_value="api"), \
+                    patch.object(meeting, "run_api_meeting_compiler", side_effect=runner):
+                ok, error = meeting.step_write_wiki(state)
+            assert ok, error
+            assert f"type: {cfg['type']}" in calls[0]["prompt"]
+            assert f"status: {cfg['status']}" in calls[0]["prompt"]
+            assert meeting.step_validate_wiki(state) == []
+            fm, _ = meeting._meeting_frontmatter(state["wiki_content"])
+            assert (fm["type"], fm["status"]) == (cfg["type"], cfg["status"])
+            assert fm["sources"][0].startswith(domain + "/raw/" + cfg["raw_sub"] + "/")
+            source = (REPO / state["source"]).read_text(encoding="utf-8")
+            task = meeting.prepare_meeting_agent_task(state, source, {}, work / "agent.txt", [])
+            template = task["protocol"]["template"] if "protocol" in task else state["agent_task"]["protocol"]["template"]
+            assert f"type: {cfg['type']}" in template and f"status: {cfg['status']}" in template
+            def tail(current, repo, config):
+                assert config["entry_prefix"] == cfg["wiki_sub"] + "/"
+                assert config["get_index_path"](current, repo) == repo / cfg["index"]
+                log = config["build_log_entry"]({"today": "2026-11-15", "doc_id": "m",
+                    "page_name": "m", "title": "title", "edges": 0, "report": {}, "state": current})
+                assert f"{cfg['wiki_sub']}/m.md" in log and cfg["type"] in log
+                return True, ""
+            with patch.object(meeting.ic, "step_finalize_tail", side_effect=tail):
+                assert meeting.step_finalize_tail(state)[0]
+            command = ingest_inbox.dispatch_command("meeting", "inbox/m.txt", domain)
+            assert command[command.index("--subproject") + 1] == domain
+            assert ingest_inbox.dsi_tool("meeting", "inbox/m.txt", domain)[1]["subproject"] == domain
+            state["subproject"] = "admin" if domain == "academic" else "academic"
+            with patch.object(meeting, "run_api_meeting_compiler", side_effect=AssertionError("domain conflict must precede model")):
+                ok, error = meeting.step_write_wiki(state)
+                assert not ok and "冲突" in error
+        finally:
+            shutil.rmtree(work)
+
+
+def test_explicit_transport_resume_is_bounded_and_keeps_semantic_budget():
+    from dsh.meeting_compiler_agent import MeetingCompilerResult
+    work = _workspace()
+    try:
+        state = _state(work)
+        state["wiki_retry"] = 1
+        calls = []
+        def runner(fields):
+            calls.append(fields)
+            return MeetingCompilerResult("escalated", "URLError: nodename nor servname provided", model_calls=1)
+        with patch.object(meeting, "ingest_mode", return_value="api"), \
+                patch.object(meeting, "run_api_meeting_compiler", side_effect=runner), \
+                patch.object(meeting.inbox_state, "save"), \
+                patch.object(meeting, "progress"):
+            assert meeting.run_pipeline(state)["status"] == "failed"
+            assert len(calls) == 1
+            assert meeting.run_pipeline(state)["status"] == "failed"
+            assert len(calls) == 2
+            assert len(state["meeting_compiler_attempts"]) == 2
+            assert state["recovery"]["attempts"] == {"wiki_revision": 1, "infrastructure": 1}
+            assert meeting.run_pipeline(state)["status"] == "failed"
+            assert len(calls) == 2
+            assert state["recovery"]["last_action"]["outcome"] == "exhausted"
+            state["errors"] = ["403 forbidden"]
+            assert meeting.run_pipeline(state)["status"] == "failed" and len(calls) == 2
+        # An old recorded network failure may instead be continued by the host Agent.
+        state["errors"] = ["URLError: nodename nor servname provided"]
+        with patch.object(meeting, "ingest_mode", return_value="agent"), \
+                patch.object(meeting, "run_api_meeting_compiler", side_effect=AssertionError("implicit API")), \
+                patch.object(meeting.inbox_state, "save"), patch.object(meeting, "progress"):
+            assert meeting.run_pipeline(state)["status"] == "prepared"
+        assert state["recovery"]["attempts"]["infrastructure"] == 1
+    finally:
+        shutil.rmtree(work)
+
+
+def test_transport_resume_can_complete_without_losing_failed_attempt():
+    from dsh.meeting_compiler_agent import MeetingCompilerResult
+    work = _workspace()
+    try:
+        state = _state(work)
+        state["wiki_retry"] = 1
+        results = [MeetingCompilerResult("escalated", "URLError: nodename nor servname provided", model_calls=1),
+                   MeetingCompilerResult("compiled", "proposal_ready", proposal=_proposal(), model_calls=1)]
+        committed = []
+        spec = dict(meeting.MEETING_SPEC, cleanup_after=None)
+        spec["steps"] = dict(spec["steps"],
+            validate_semantics=lambda _s: ([], []),
+            finalize=lambda _s: committed.append("raw") or (True, ""),
+            update_graph=lambda _s: committed.append("graph") or (True, ""),
+            validate_graph=lambda _s: [], post_commit_projection=lambda _s: (True, ""),
+            finalize_tail=lambda _s: (True, ""))
+        with patch.object(meeting, "MEETING_SPEC", spec), \
+                patch.object(meeting, "ingest_mode", return_value="api"), \
+                patch.object(meeting, "run_api_meeting_compiler", side_effect=results) as compiler, \
+                patch.object(meeting.inbox_state, "REPO", work), patch.object(meeting, "progress"), \
+                patch.object(meeting.ic, "validate_completion", return_value=[]):
+            meeting.inbox_state.save(state["transaction_id"], state)
+            assert meeting.run_pipeline(state)["status"] == "failed"
+            assert not committed
+            state = meeting.inbox_state.load(state["transaction_id"])
+            first_attempt = json.loads(json.dumps(state["meeting_compiler_attempts"][0]))
+            assert meeting.run_pipeline(state)["status"] == "completed", state.get("errors")
+            assert compiler.call_count == 2
+            persisted = meeting.inbox_state.load(state["transaction_id"])
+            assert persisted["status"] == "completed"
+        assert state["meeting_compiler_attempts"][0] == first_attempt
+        assert len(state["meeting_compiler_attempts"]) == 2
+        assert state["recovery"]["attempts"] == {"wiki_revision": 1, "infrastructure": 1}
+        assert committed == ["raw", "graph"]
+    finally:
+        shutil.rmtree(work)
+
+
+def test_graph_validation_resume_does_not_replay_committed_steps():
+    calls = []
+    state = {"transaction_id": "graph-validation-resume", "status": "validate_graph"}
+    spec = {"script_name": "test_meeting.py", "steps": {
+        "validate_semantics": lambda _s: ([], []),
+        "validate_graph": lambda _s: calls.append("validate") or (["injected validator defect"] if len(calls) == 1 else []),
+        "finalize": lambda _s: (_ for _ in ()).throw(AssertionError("duplicate Raw commit")),
+        "update_graph": lambda _s: (_ for _ in ()).throw(AssertionError("duplicate Graph commit")),
+        "finalize_tail": lambda _s: (True, ""),
+    }}
+    with patch.object(meeting.ingest_pipeline, "_save"), \
+            patch.object(meeting.ic, "validate_before_commit", return_value=[]), \
+            patch.object(meeting.ic, "validate_completion", return_value=[]):
+        assert meeting.ingest_pipeline.run_pipeline(state, spec, lambda *a, **k: None)["status"] == "failed"
+        assert state["resume_from"] == "validate_graph"
+        assert meeting.ingest_pipeline.run_pipeline(state, spec, lambda *a, **k: None)["status"] == "completed"
+    assert calls == ["validate", "validate"]
+
+
+def test_structured_handoff_survives_wiki_budget_and_legacy_migration():
+    for mode in ("wiki", "legacy"):
+        work = _workspace()
+        try:
+            state = _state(work)
+            with patch.object(meeting, "ingest_mode", return_value="agent"):
+                meeting.step_write_wiki(state)
+            state.pop("agent_task")
+            state.pop("_awaiting_agent_wiki_slots")
+            state["status"] = "failed" if mode == "legacy" else "write_wiki"
+            state["errors"] = ["invalid meeting IR JSON"] if mode == "legacy" else []
+            state["backend"] = "api"
+            state["meeting_compiler_attempts"] = [{"output_artifact": str((work / "compiler-attempt-1.json").relative_to(REPO)),
+                                                   "artifact_sha256": "missing"}]
+            result = SimpleNamespace(status="compiled", reason="proposal_ready", proposal=_proposal(),
+                                     trace=lambda: {"status": "compiled"})
+            spec = {"script_name": "ingest_meeting.py", "unified_semantic_worker": True,
+                    "recovery_limits": dict(meeting.RECOVERY_LIMITS, wiki_revision=0),
+                    "steps": {"write_wiki": meeting.step_write_wiki,
+                              "prepare_unified_handoff": meeting.step_prepare_unified_handoff,
+                              "validate_wiki": lambda current: ["缺少 ## Content 段"]}}
+            with patch.object(meeting, "ingest_mode", return_value="api"), \
+                    patch.object(meeting, "run_api_meeting_compiler", return_value=result) as runner, \
+                    patch.object(meeting.ingest_pipeline, "_save"):
+                meeting.ingest_pipeline.run_pipeline(state, spec, lambda *a, **kw: None)
+            assert runner.call_count == (0 if mode == "legacy" else 1)
+            assert state["status"] == "prepared" and state["pre_handoff_status"] == "write_wiki"
+            assert state["backend"] == "api" and "agent_required" not in state
+            assert not any(row["name"] == "failed_compiler_output" for row in state["agent_task"]["inputs"])
+        finally:
+            shutil.rmtree(work)
+
+
 def main():
+    test_structured_handoff_survives_wiki_budget_and_legacy_migration()
+    test_invalid_record_patch_exhausts_existing_revision_budget_without_commit()
+    test_domain_contract_is_shared_by_generation_validation_and_publication()
+    test_explicit_transport_resume_is_bounded_and_keeps_semantic_budget()
+    test_transport_resume_can_complete_without_losing_failed_attempt()
+    test_graph_validation_resume_does_not_replay_committed_steps()
     test_invalid_record_patch_exhausts_existing_revision_budget_without_commit()
     test_record_repair_persists_patch_and_assembled_protocol_and_agent_gets_all_issues()
     test_source_bound_noop_is_consumed_in_both_backends_without_semantic_retry()

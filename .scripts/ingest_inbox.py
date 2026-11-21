@@ -829,7 +829,7 @@ def _map_paper_batch_results(parsed: dict) -> list[dict]:
             else:
                 entry["reason"] = str(errors)
             for key in (
-                "transaction_id", "retryable", "next_action", "resume_from",
+                "transaction_id", "retryable", "next_action", "next_actions", "resume_from",
                 "failure_signature", "bibliographic_review", "agent_task", "write_to",
                 "workspace_worker", "execution_backend", "failure_disposition",
             ):
@@ -885,7 +885,7 @@ def _result_entry(file_name: str, file_type: str, parsed: dict, content: str = "
         entry = {"file": file_name, "type": file_type, "ok": False,
                  "status": status, "reason": reason}
         for key in (
-            "transaction_id", "errors", "retryable", "next_action", "resume_from",
+            "transaction_id", "errors", "retryable", "next_action", "next_actions", "resume_from",
             "failure_signature", "bibliographic_review", "agent_task", "write_to",
             "failure_disposition", "workflow_status", "internal_status",
             "workspace_worker", "execution_backend",
@@ -1430,6 +1430,7 @@ def _hub_affected_nodes(results: list[dict]) -> list[str]:
 
 def _hub_route_reviews(results: list[dict]) -> list[dict]:
     """Extract low-margin canonical routes for strong-agent review."""
+    from hub_semantics import profile_evidence
     reviews = []
     for item in results:
         graph_report = item.get("graph_report") or {}
@@ -1461,6 +1462,7 @@ def _hub_route_reviews(results: list[dict]) -> list[dict]:
             "top_score": route.get("top_score"),
             "margin": route.get("margin"),
             "profile": route.get("profile", {}),
+            **profile_evidence(route.get("profile") or {}, root=REPO),
             "canonical_candidates": canonical,
             "apply_command_template": (
                 "python3 .scripts/hub_semantics.py route-apply "
@@ -1576,7 +1578,7 @@ def compact_maintenance(envelope: dict) -> dict:
         "actions": envelope.get("actions", [])[:10],
         "errors": [str(error)[:300] for error in envelope.get("errors", [])[:10]],
     }
-    for key in ("publication", "retryable", "next_action", "report_path"):
+    for key in ("publication", "retryable", "next_action", "report_path", "reason", "pending_count"):
         if key in envelope:
             compact[key] = envelope[key]
     components = {}
@@ -1648,6 +1650,19 @@ def run_post_ingest_maintenance(results: list[dict], session_id: str) -> dict:
         except Exception as exc:
             envelope["status"] = "error"
             envelope["errors"].append(f"maintenance receipt write failed: {exc}")
+        return envelope
+
+    pending = [item for item in results if item.get("status") not in {
+        "completed", "duplicate_found", "failed", "skipped",
+    }]
+    if pending:
+        envelope = {
+            "status": "deferred", "reason": "pending_batch_items",
+            "pending_count": len(pending), "session_id": session_id,
+            "receipt_path": receipt_path.relative_to(REPO).as_posix(),
+            "actions": [], "errors": [], "components": {},
+        }
+        _write_json_atomic(receipt_path, envelope)
         return envelope
 
     invalid_results = []
@@ -1756,11 +1771,7 @@ def run_post_ingest_maintenance(results: list[dict], session_id: str) -> dict:
         ),
         "session_id": session_id,
         "generated_at": datetime.now().isoformat(timespec="seconds"),
-        "trigger_files": [
-            {key: item.get(key) for key in ("file", "status", "transaction_id")
-             if item.get(key) is not None}
-            for item in results
-        ],
+        "trigger_files": [ic.maintenance_trigger(item) for item in results],
         "actions": actions,
         "errors": errors,
         "receipt_path": receipt_path.relative_to(REPO).as_posix(),
@@ -1894,11 +1905,20 @@ def publish_maintenance_report(report_path: Path, report: dict, *,
 
 def _reconcile_split_handoffs(maintenance: dict) -> bool:
     import hub_semantics
+    return _reconcile_hub_candidate_handoffs(
+        maintenance, "split", hub_semantics.completed_split_resolution,
+    )
+
+
+def _reconcile_hub_candidate_handoffs(maintenance: dict, kind: str, resolve) -> bool:
+    import hub_semantics
     hubs = (maintenance.get("components") or {}).get("hubs") or {}
-    if not hubs.get("split_count"):
+    count_key = f"{kind}_count"
+    if not hubs.get(count_key):
         return False
     split_path = hub_semantics._managed_artifact(
-        str(hubs.get("split_candidates_file") or ""), "temp/hub-auto-split",
+        str(hubs.get(f"{kind}_candidates_file") or ""),
+        "temp/hub-auto-split" if kind == "split" else "temp/hub-auto-redistribute",
     )
     if split_path is None or not split_path.is_file():
         return False
@@ -1915,7 +1935,7 @@ def _reconcile_split_handoffs(maintenance: dict) -> bool:
     conn = hub_semantics.gl.connect(graph_path, read_only=True)
     try:
         for candidate in candidates:
-            resolution = hub_semantics.completed_split_resolution(conn, candidate)
+            resolution = resolve(conn, candidate)
             if resolution is None:
                 remaining += 1
             else:
@@ -1926,8 +1946,8 @@ def _reconcile_split_handoffs(maintenance: dict) -> bool:
         conn.close()
     if changed:
         _write_json_atomic(split_path, candidates)
-    if remaining != hubs.get("split_count"):
-        hubs["split_count"] = remaining
+    if remaining != hubs.get(count_key):
+        hubs[count_key] = remaining
         changed = True
     if changed:
         hub_semantics._finish_hub_route_action(maintenance, int(hubs.get("route_review_count") or 0))
@@ -1962,7 +1982,12 @@ def reconcile_maintenance_report(report_path: Path) -> dict:
         inbox_state.save(item["transaction_id"], state)
     repaired = json.loads(report_path.read_text(encoding="utf-8"))
     try:
-        if _reconcile_split_handoffs(repaired.get("maintenance") or {}):
+        maintenance = repaired.get("maintenance") or {}
+        split_changed = _reconcile_split_handoffs(maintenance)
+        redistribution_changed = _reconcile_hub_candidate_handoffs(
+            maintenance, "redistribution", hub_semantics.completed_redistribution_resolution,
+        )
+        if split_changed or redistribution_changed:
             receipt_path = hub_semantics._managed_artifact(
                 str(repaired["maintenance"].get("receipt_path") or ""), "temp/inbox-maintenance",
             )
@@ -1972,7 +1997,7 @@ def reconcile_maintenance_report(report_path: Path) -> dict:
         maintenance = repaired.get("maintenance") or {}
         repaired["maintenance"] = {
             **maintenance, "status": "error", "retryable": isinstance(exc, OSError),
-            "errors": [*maintenance.get("errors", []), f"split handoff reconciliation failed: {exc}"],
+            "errors": [*maintenance.get("errors", []), f"Hub handoff reconciliation failed: {exc}"],
             "next_action": "reconcile_maintenance_report",
             "publication": {"status": "error", "report_persisted": True},
         }
@@ -2070,10 +2095,16 @@ def run_source_profile(args):
         raise ValueError("source-first requires exactly one --file/--import-file/--resume; legacy semantic options are unsupported")
     if args.resume and args.keep_source:
         raise ValueError("--keep-source applies to file reception, not resume")
+    knowledge = getattr(args, "knowledge", "skip")
+    focus = getattr(args, "focus", "")
+    strategy = getattr(args, "strategy", "survey")
+    if focus and knowledge not in {"agent", "api"}:
+        raise ValueError("--focus requires --knowledge agent|api")
+    if strategy != "survey" and knowledge not in {"agent", "api"}:
+        raise ValueError("--strategy selective requires --knowledge agent|api")
     if not args.run:
         return {"profile": "source-first", "status": "dry_run", "input": args.file or args.import_file or args.resume,
                 "writes": False, "next": "repeat with --run"}
-    knowledge = getattr(args, "knowledge", "skip")
     options = {"repo": REPO, "reuse_parse": args.reuse_parse, "refresh_parse": args.refresh_parse,
                "allow_paddleocr": args.allow_paddleocr,
                "knowledge_required": False if knowledge == "none" else (True if knowledge in {"agent", "api"} else None)}
@@ -2090,22 +2121,45 @@ def run_source_profile(args):
             try:
                 if knowledge == "agent":
                     from knowledge_compile import prepare
-                    compiled = prepare(item["source_id"], repo=REPO)
+                    compiled = prepare(item["source_id"], repo=REPO, focus=focus, strategy=strategy)
                 else:
                     from knowledge_compile_api import run
-                    compiled = run(item["source_id"], repo=REPO)
+                    compiled = run(item["source_id"], repo=REPO, focus=focus, strategy=strategy)
                 item["knowledge"] = compiled
                 item["knowledge_status"] = compiled["status"]
                 item["knowledge_run"] = compiled["job_id"]
                 item["semantic_llm_calls"] = compiled.get("new_model_calls", 0)
+                if compiled["status"] == "failed":
+                    item["knowledge_error"] = compiled.get("error") or "knowledge compilation failed"
+                elif any(op.get("status") == "failed" for op in compiled.get("results", {}).values()):
+                    item["knowledge_error"] = "部分知识操作失败；已保存结果及具体错误见 knowledge.results"
             except Exception as exc:
                 item["knowledge"] = {"status": "failed", "error": str(exc)[:700]}
                 item["knowledge_status"] = "failed"
+                # The source receipt may refer to an older successful job. It
+                # must not become the identity of this failed invocation.
+                item["knowledge_run"] = None
+                item["knowledge_error"] = str(exc)[:700] or type(exc).__name__
+    if "files" in result and len(items) == 1:
+        for key in ("knowledge_status", "knowledge_run", "knowledge_error"):
+            if key in items[0]:
+                result[key] = items[0][key]
     return result
+
+
+def _output_view(payload: dict, view: str = "compat") -> dict:
+    """Drop only an exact duplicate list at the CLI presentation boundary."""
+    if (view == "agent" and payload.get("schema") == "ingest-result-v1"
+            and isinstance(payload.get("items"), list)
+            and payload.get("files") == payload["items"]):
+        return {key: value for key, value in payload.items() if key != "files"}
+    return payload
 
 
 def main():
     ap = argparse.ArgumentParser(description="inbox 统一摄入入口：确定性分流 + 双后端语义复核")
+    ap.add_argument("--output-view", choices=("compat", "agent"), default="compat",
+                    help="agent 仅省略与 items 完全相同的 files 副本；持久报告保持完整")
     ap.add_argument("--stdin", action="store_true", help="从 stdin 原样保存 UTF-8 文档正文后摄入")
     ap.add_argument("--keep-source", action="store_true", help="复制对话附件摄入；原件永久保留，包括 inbox 内原件")
     ap.add_argument("--file", help="指定单个文件（不扫描 inbox 全部）")
@@ -2116,6 +2170,8 @@ def main():
     ap.add_argument("--profile", choices=("legacy", "source-first"), default="legacy")
     ap.add_argument("--knowledge", choices=("skip", "none", "agent", "api"), default="skip",
                     help="source-first: skip 暂缓；none 纯事务仅存来源；agent/api 整理可复用知识")
+    ap.add_argument("--focus", default="", help="source-first agent/api: 本次知识整理用途，原样传给知识任务")
+    ap.add_argument("--strategy", choices=("survey", "selective"), default="survey")
     ap.add_argument("--reuse-parse", type=Path, help="source-first: 同原件 PDF+Markdown 解析目录")
     ap.add_argument("--refresh-parse", action="store_true")
     ap.add_argument("--allow-paddleocr", action="store_true")
@@ -2140,11 +2196,12 @@ def main():
             result = run_source_profile(args)
         except Exception as exc:
             result = {"profile": "source-first", "status": "failed", "error": str(exc)[:700]}
-        print(json.dumps(result, ensure_ascii=False))
-        if result.get("status") not in {"source_ready", "dry_run"} or result.get("error"):
+        print(json.dumps(_output_view(result, args.output_view), ensure_ascii=False))
+        if (result.get("status") not in {"source_ready", "dry_run"}
+                or result.get("error") or result.get("knowledge_error")):
             raise SystemExit(1)
         return
-    if args.reuse_parse or args.refresh_parse or args.allow_paddleocr or args.knowledge != "skip":
+    if args.reuse_parse or args.refresh_parse or args.allow_paddleocr or args.knowledge != "skip" or args.focus or args.strategy != "survey":
         ap.error("source parser options require --profile source-first")
     backend = agent_task.ingest_backend()
     if args.resume:
@@ -2171,7 +2228,7 @@ def main():
             "transaction_id": args.resume,
         }
         result = inbox_state.output_payload(state, result)
-        print(json.dumps(result, ensure_ascii=False, separators=(",", ":")))
+        print(json.dumps(_output_view(result, args.output_view), ensure_ascii=False, separators=(",", ":")))
         if result.get("status") in {"failed", "validation_error", "backend_mismatch"}:
             raise SystemExit(1)
         return
@@ -2208,7 +2265,7 @@ def main():
         except (OSError, ValueError) as exc:
             print(json.dumps({"status": "validation_error", "errors": [str(exc)]}, ensure_ascii=False))
             raise SystemExit(1)
-        print(json.dumps(result, ensure_ascii=False))
+        print(json.dumps(_output_view(result, args.output_view), ensure_ascii=False))
         return
     if args.document_type and (args.subproject != "academic" or not (args.file or args.import_file or args.stdin)):
         ap.error("--document-type 仅用于单文件 academic 文档")
@@ -2393,7 +2450,7 @@ def main():
             "intake": intake_receipt,
             "total": len(files),
         })
-        print(json.dumps(result, ensure_ascii=False, indent=2))
+        print(json.dumps(_output_view(result, args.output_view), ensure_ascii=False, indent=2))
         return
 
     if not args.run:
@@ -2612,6 +2669,11 @@ def main():
                 continue
             source_kind = classification_details.get(rel, {}).get("source_kind", "ordinary")
             resume_state = resume_matches.get(rel)
+            runtime_ref = (f"temp/inbox-state/{resume_state['transaction_id']}.status.md"
+                           if resume_state else "")
+            print(f"ingest file={rel} phase=processing" +
+                  (f" runtime_status_ref={runtime_ref}" if runtime_ref else ""),
+                  file=sys.stderr, flush=True)
             if backend == "api":
                 assert loop is not None
                 if resume_state:
@@ -2658,6 +2720,10 @@ def main():
             result_entry = _result_entry(f.name, ftype, parsed, content)
             if resume_state:
                 result_entry["resumed_transaction"] = resume_state["transaction_id"]
+            print(f"ingest file={rel} status={result_entry.get('status', 'unknown')}" +
+                  (f" runtime_status_ref={result_entry['runtime_status_ref']}"
+                   if result_entry.get("runtime_status_ref") else ""),
+                  file=sys.stderr, flush=True)
             results.append(result_entry)
             audit("ingest/result", {
                 "file": rel, "status": results[-1]["status"],
@@ -2710,7 +2776,7 @@ def main():
     }
     publish_maintenance_report(report_path, report)
     compact = _compact_summary(report, report_path)
-    print(json.dumps(compact, ensure_ascii=False, separators=(",", ":")))
+    print(json.dumps(_output_view(compact, args.output_view), ensure_ascii=False, separators=(",", ":")))
     if report["failed"]:
         sys.exit(1)
 

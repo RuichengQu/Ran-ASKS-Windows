@@ -74,30 +74,39 @@ def render(record):
     return "---\n" + json.dumps(meta, ensure_ascii=False) + "\n---\n\n" + record["statement"].strip() + "\n"
 
 
+def _read_snapshot(path):
+    """Bind the parsed content to the same bytes, including during atomic replacement."""
+    from frontier import parse_record_text
+    data = path.read_bytes()
+    text = data.decode("utf-8").replace("\r\n", "\n").replace("\r", "\n")
+    record, body = parse_record_text(text, path=path)
+    return record, body, hashlib.sha256(data).hexdigest()
+
+
 def read(unit_id, *, repo=REPO, revision=None):
-    from frontier import parse_record, current_answer_snapshot
+    from frontier import current_answer_snapshot
     if QUESTION_ID.fullmatch(unit_id):
         if revision is not None:
             raise ValueError("native Question uses Frontier answer_history, not synthetic KU revisions")
         path = si.managed(repo, f"academic/frontier/questions/{unit_id}.md")
-        record, body = parse_record(path)
+        record, body, snapshot_sha256 = _read_snapshot(path)
         if record.get("id") != unit_id or record.get("kind") != "question":
             raise ValueError("Question identity mismatch")
         return {**record, "statement": record.get("question", body), "revision": None,
                 "content_role": "research_question", "source_question_status": record.get("source_question_status", "unspecified"),
-                "snapshot_sha256": si.digest(path), "path": path.relative_to(repo).as_posix(),
+                "snapshot_sha256": snapshot_sha256, "path": path.relative_to(repo).as_posix(),
                 "evidence": record.get("ku_evidence", []), "unresolved": record.get("residual_gaps", []),
                 "current_answer": current_answer_snapshot(record), "native_frontier": True}
     path = unit_path(repo, unit_id)
-    record, body = parse_record(path)
+    record, body, snapshot_sha256 = _read_snapshot(path)
     if revision is not None and record.get("revision") != revision:
         path = unit_path(repo, unit_id, revision)
-        record, body = parse_record(path)
+        record, body, snapshot_sha256 = _read_snapshot(path)
     if record.get("id") != unit_id or record.get("schema") != "knowledge-unit-v1":
         raise ValueError("KU identity/schema mismatch")
     if revision is not None and record.get("revision") != revision:
         raise ValueError("KU revision mismatch")
-    return {**record, "statement": body.strip(), "snapshot_sha256": si.digest(path),
+    return {**record, "statement": body.strip(), "snapshot_sha256": snapshot_sha256,
             "content_role": record.get("content_role", "unspecified"),
             "path": path.relative_to(repo).as_posix()}
 
@@ -194,7 +203,21 @@ def _evidence_navigation(record):
             "evidence_truncated": len(preview) < len(refs)}
 
 
-def search(query, *, repo=REPO, topk=5, kind="all"):
+def candidate(record, query):
+    """The same current knowledge metadata and reading addresses for every channel."""
+    fields = ("id", "kind", "title", "revision", "path", "status", "kb_state", "scientific_state",
+              "claim_mode", "origin_kind", "unresolved", "content_role", "source_question_status")
+    return {**{k: record.get(k) for k in fields}, **lr.excerpt(query, record["statement"]),
+            **_evidence_navigation(record),
+            "lexical_match": lr.match(query, record["title"], record["statement"]), "next": "knowledge_read"}
+
+
+def search(query, *, repo=REPO, topk=5, kind="all", retrieval="lexical"):
+    if retrieval not in {"lexical", "hybrid"}:
+        raise ValueError("unsupported KU retrieval")
+    if retrieval == "hybrid":
+        from knowledge_vectors import search as hybrid_search
+        return hybrid_search(query, repo=repo, topk=topk, kind=kind)
     if kind not in {"all", "statement", "question"}:
         raise ValueError("unsupported KU kind")
     limit = max(1, min(int(topk), 20))
@@ -230,9 +253,7 @@ def search(query, *, repo=REPO, topk=5, kind="all"):
         record["lexical_match"] = lr.match(query, record["title"], record["statement"])
     records.sort(key=lambda record: (*lr.rank_key(record["lexical_match"]), record["id"]))
     return {"query": query, "domain": "academic", "capability": "lexical", "issues": issues,
-            "candidates": [{k: r.get(k) for k in ("id", "kind", "title", "revision", "path", "status", "kb_state", "scientific_state", "claim_mode", "origin_kind", "unresolved", "content_role", "source_question_status")} |
-                           {**lr.excerpt(query, r["statement"]), **_evidence_navigation(r), "lexical_match": r["lexical_match"],
-                            "next": "knowledge_read"} for r in records[:limit]]}
+            "candidates": [candidate(r, query) for r in records[:limit]]}
 
 
 def _unchanged_content(old, proposed):
