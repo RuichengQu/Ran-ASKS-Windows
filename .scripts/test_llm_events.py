@@ -701,10 +701,10 @@ def test_http429_switch_preserves_payload_and_failed_usage():
 def test_http429_text_preserves_full_messages_and_next_call_primary():
     messages = [{"role": "system", "content": "system"}, {"role": "user", "content": "first"},
                 {"role": "assistant", "content": "prior"}, {"role": "user", "content": "next"}]
-    result, requests, _ = _http429_probe([429, {"content": "answer"}], text=True, encoding="utf-8", errors="replace", messages=messages, retries=3)
+    result, requests, _ = _http429_probe([429, {"content": "answer"}], text=True, messages=messages, retries=3)
     assert result["ok"] and result["text"] == "answer"
     assert all(r["payload"]["messages"] == messages for r in requests)
-    again, requests, _ = _http429_probe([{"content": "next answer"}], text=True, encoding="utf-8", errors="replace")
+    again, requests, _ = _http429_probe([{"content": "next answer"}], text=True)
     assert again["ok"] and not again["rate_limit_fallback_used"]
     assert requests[0]["payload"]["model"] == "from-model"
 

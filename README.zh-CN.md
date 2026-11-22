@@ -20,13 +20,14 @@ Windows 支持由本移植版负责。
 >   （PolyForm Noncommercial 1.0.0，仅限非商业用途，条款原样保留）
 > - **引用请引上游的论文与仓库，不要引这个移植版。**
 >
-> 同一台 Windows 上实测（`python -X utf8 -m unittest discover -s .scripts`）：
+> 同一台 Windows 上实测（unittest 写法的用 `python -X utf8 -m unittest`，pytest 写法的用 `python -X utf8 -m pytest`）：
 >
 > | 代码树 | 用例数 | 不通过 |
 > | --- | --- | --- |
-> | 干净上游 v0.29.0 | 1209 | 634 |
-> | 本移植版 v0.29.0 | 1209 | 88 |
+> | 干净上游 v0.29.0 | 2677 | 855 |
+> | 本移植版 v0.29.0 | 2677 | 197 |
 >
+> 其中 unittest 1209 个（上游 634 / 移植版 88 不通过），pytest 1468 个（上游 221 / 移植版 109）。
 > 逐个测试文件单独跑、每个限时 5 分钟；`test_local_extension` 在两边都会卡住，按未运行计。
 > 没有任何用例是上游通过而本移植版不通过的。
 >

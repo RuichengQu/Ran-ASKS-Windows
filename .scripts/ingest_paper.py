@@ -4641,7 +4641,9 @@ def _agent_reading_contract(paper_md: Path, workspace: dict | None = None) -> di
         relative_path = str(paper_md)
     source_base = str(workspace.get("raw_source_placeholder") or relative_path)
     command_prefix = [
-        sys.executable, ".scripts/read_paper.py", shlex.quote(relative_path),
+        # Windows port: joined into a shell-style string and later shlex.split;
+        # a bare backslashed interpreter path loses its separators there.
+        shlex.quote(Path(sys.executable).as_posix()), ".scripts/read_paper.py", shlex.quote(relative_path),
         "--source-lines", "--source-path", shlex.quote(source_base),
     ]
     batches = []
@@ -4729,7 +4731,7 @@ def _agent_reading_contract(paper_md: Path, workspace: dict | None = None) -> di
                 "batches": batches,
                 "section_commands": {
                     section: " ".join([
-                        sys.executable, ".scripts/read_paper.py", shlex.quote(relative_path),
+                        shlex.quote(Path(sys.executable).as_posix()), ".scripts/read_paper.py", shlex.quote(relative_path),
                         "--source-lines", "--source-path",
                         shlex.quote(source_base),
                         shlex.quote(section),

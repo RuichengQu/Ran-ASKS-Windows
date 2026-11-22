@@ -65,13 +65,18 @@ are taken from upstream and then re-transformed by the port's codemod.
 
 ### Verification on this baseline
 
-Same Windows machine, same command
-(`python -X utf8 -m unittest discover -s .scripts -p "test_*.py"`):
+Same Windows machine. unittest-style files run with `python -X utf8 -m unittest`,
+pytest-style files (plain `def test_*` functions, which unittest collects as
+zero tests) with `python -X utf8 -m pytest`:
 
 | Tree | Tests | Failing |
 | --- | --- | --- |
-| Clean upstream v0.29.0 | 1209 | 634 |
-| This port, v0.29.0 | 1209 | 88 |
+| Clean upstream v0.29.0 | 2677 | 855 |
+| This port, v0.29.0 | 2677 | 197 |
+
+Of these, 1209 are unittest tests (upstream 634 failing, port 88) and 1468
+are pytest tests (upstream 221, port 109). Earlier baselines below counted
+unittest only.
 
 Each test file was run separately with a 5-minute limit. `test_local_extension`
 hangs on Windows in both trees and is counted as not run.
@@ -79,14 +84,23 @@ hangs on Windows in both trees and is counted as not run.
 (At the v0.25.2 baseline: upstream 1009 tests / 168 failing, this port
 1009 / 72. At v0.22.0: upstream 498 / 256, this port 741 / 70.)
 
-No test fails here that passes on clean upstream; 522 tests that fail on
-clean upstream pass here. Most of that gap is one check new in upstream
+No test fails here that passes on clean upstream. Most of the unittest gap is one check new in upstream
 v0.26: `project_paths.py` refused any path whose `str()` contains a
 backslash, and on Windows `str(Path)` always does, so every `Path` argument
 was rejected ("Repository-relative path required"). The port checks the
 caller's own spelling instead (a `str` as given, a `Path` via `as_posix()`),
 which is identical on POSIX. This is a hand fix, not a codemod rule; merges
 carry it forward through the three-way merge of port changes.
+
+Two codemod side effects found by the pytest run and fixed (2026-11-22):
+`ingest_paper.py` builds the Agent reading commands as a list that is
+joined into one string and later `shlex.split`; the codemod's
+`"python3"` → `sys.executable` left a backslashed path that `shlex` strips,
+so the commands could not start on Windows. They now use
+`shlex.quote(Path(sys.executable).as_posix())`. And the `text=True` rule had
+added `encoding=` to a non-subprocess test helper; it now only fires inside
+`run`/`Popen`/`check_output`/`check_call`/`call` (on clean v0.29.0 that is 152
+of 154 sites, the other 2 being that helper).
 
 Merging v0.29.0: the 14 conflicting files were rebuilt as *new upstream +
 codemod*, then the port's remaining hand changes in them (computed against
