@@ -622,6 +622,21 @@ def cmd_oral(args):
     return envelope("oral", result, status="ok" if result.get("ok") else "error", ok=result.get("ok", True))
 
 
+def cmd_checkpoint(args):
+    """Shared storage CLI; preserve its nonzero failure status."""
+    config_args = ["--config", args.checkpoint_config] if args.checkpoint_config else []
+    rc, out, err = run_script([sys.executable, str(SCRIPTS / "workspace_checkpoint.py"),
+                               *config_args, *args.checkpoint_args])
+    try:
+        result = json.loads(out)
+    except json.JSONDecodeError:
+        result = {"ok": rc == 0, "text": out, "error": err.strip()}
+    ok = rc == 0 and result.get("ok", True)
+    envelope("checkpoint", result, status="ok" if ok else "error", ok=ok,
+             error="" if ok else result.get("error", err.strip()))
+    return 0 if ok else 1
+
+
 def cmd_workspace(args):
     """Generic workspace-state thin wrapper; the target script owns its schema."""
     command = [sys.executable, str(SCRIPTS / "workspace_state.py"), *args.workspace_args]
@@ -816,6 +831,17 @@ def cmd_science_exhibit(args):
                     error=result.get("error", error.strip())[:500] if failed else "")
 
 
+def cmd_author_works(args):
+    code, output, error = run_script([sys.executable, str(SCRIPTS / "author_works.py"), *args.author_args])
+    try:
+        result = json.loads(output)
+    except json.JSONDecodeError:
+        return envelope("author-works", None, status="error", error=(error or output).strip()[:500])
+    failed = code != 0 or not result.get("ok", False)
+    return envelope("author-works", result, status="error" if failed else "ok", ok=not failed,
+                    error=result.get("error", error.strip())[:500] if failed else "")
+
+
 def cmd_citing_papers(args):
     code, output, error = run_script([sys.executable, str(SCRIPTS / "citing_papers.py"), *args.citing_args])
     try:
@@ -988,6 +1014,11 @@ def build_parser():
     p.add_argument("--tags", default="")
     p.set_defaults(func=cmd_remember)
 
+    p = sub.add_parser("checkpoint", help="群晖外工作副本：保存检查点与校验恢复")
+    p.add_argument("--config", dest="checkpoint_config")
+    p.add_argument("checkpoint_args", nargs=argparse.REMAINDER)
+    p.set_defaults(func=cmd_checkpoint)
+
     p = sub.add_parser("workspace", help="通用持续工作区：事项、记忆与投影")
     p.add_argument("workspace_args", nargs=argparse.REMAINDER,
                    help="传给 workspace_state.py 的子命令与参数")
@@ -1052,6 +1083,9 @@ def build_parser():
     p = sub.add_parser("science-exhibit", help="论文到公众科普展板：源绑定创作、局部修订与本地草稿导出")
     p.add_argument("exhibit_args", nargs=argparse.REMAINDER)
     p.set_defaults(func=cmd_science_exhibit)
+    p = sub.add_parser("author-works", help="按作者完整枚举库内成果候选、Raw证据、重复组和分类统计")
+    p.add_argument("author_args", nargs=argparse.REMAINDER)
+    p.set_defaults(func=cmd_author_works)
     p = sub.add_parser("citing-papers", help="独立获取、保存、更新和导出指定论文的施引文献题录")
     p.add_argument("citing_args", nargs=argparse.REMAINDER)
     p.set_defaults(func=cmd_citing_papers)
