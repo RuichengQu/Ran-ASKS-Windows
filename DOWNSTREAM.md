@@ -40,14 +40,14 @@ endorsement by the Ran-ASKS maintainer.
 
 | Field | Value |
 | --- | --- |
-| Version | **0.29.0** |
-| Commit | `34e8d31214b9` |
-| Upgraded on | 2026-11-21 |
-| Previous baseline | 0.25.2 |
+| Version | **0.31.0** |
+| Commit | `6aab337f9b53` |
+| Upgraded on | 2026-11-30 |
+| Previous baseline | 0.29.0 |
 
 Earlier baselines: v0.6.0 (initial port, branch `backup-v0.6.0-port`),
 v0.8.0 (branch `backup-v0.8.0-port`), v0.10.0, v0.15.0, v0.16.0, v0.17.0,
-v0.22.0, v0.25.2 (branch `backup-v0.25.2-port`). The `upstream` remote points at the Ran-ASKS public tree.
+v0.22.0, v0.25.2 (branch `backup-v0.25.2-port`), v0.29.0. The `upstream` remote points at the Ran-ASKS public tree.
 
 Since v0.25.2 upstream scopes its maintenance and release verification to
 macOS only; its earlier Windows/Linux work is described there as historical
@@ -57,7 +57,7 @@ keeps upstream's API in that file unchanged and appends its own helpers below
 it, so both sets of callers resolve. Upstream's `fsync_path` already behaves
 the way the port's did on Windows and replaces it.
 
-**Every upstream commit on `upstream/main` at v0.29.0 is merged into this
+**Every upstream commit on `upstream/main` at v0.31.0 is merged into this
 port's `main`.** The port is kept in step with upstream release by release;
 it never forks the method. Merges use a real `git merge` so that hand-written
 Windows fixes in non-conflicting files are preserved — only conflicting files
@@ -71,17 +71,18 @@ zero tests) with `python -X utf8 -m pytest`:
 
 | Tree | Tests | Failing |
 | --- | --- | --- |
-| Clean upstream v0.29.0 | 2677 | 855 |
-| This port, v0.29.0 | 2677 | 197 |
+| Clean upstream v0.31.0 | 2751 | 862 |
+| This port, v0.31.0 | 2751 | 193 |
 
-Of these, 1209 are unittest tests (upstream 634 failing, port 88) and 1468
-are pytest tests (upstream 221, port 109). Earlier baselines below counted
+Of these, 1259 are unittest tests (upstream 646 failing, port 100) and 1492
+are pytest tests (upstream 216, port 93). Baselines before v0.29.0 counted
 unittest only.
 
 Each test file was run separately with a 5-minute limit. `test_local_extension`
 hangs on Windows in both trees and is counted as not run.
 
-(At the v0.25.2 baseline: upstream 1009 tests / 168 failing, this port
+(At the v0.29.0 baseline: upstream 2677 tests / 855 failing, this port
+2677 / 197. At the v0.25.2 baseline: upstream 1009 tests / 168 failing, this port
 1009 / 72. At v0.22.0: upstream 498 / 256, this port 741 / 70.)
 
 No test fails here that passes on clean upstream. Most of the unittest gap is one check new in upstream
@@ -107,6 +108,14 @@ codemod*, then the port's remaining hand changes in them (computed against
 *old upstream + codemod*) were three-way merged on top; where upstream had
 rewritten the code, upstream's version was kept and the same mechanical
 fixes re-applied.
+
+Merging v0.31.0 (v0.30.0 + v0.31.0): `git merge` reported no conflicts,
+including in the 28 files both sides change; each of those 28 was checked
+to be identical to the three-way rebuild above. `port_codemod` was then
+replayed over the 42 Python files upstream added or changed (34 edits in
+13 files; no new rule needed). The new workspace, checkpoint and
+temp-archive features rely on symbolic links, so most of their new tests
+fail here for the same Developer Mode reason as above.
 
 The remaining failures are mostly platform
 limits: creating symbolic links needs administrator rights or Developer Mode,

@@ -9,13 +9,13 @@
 
 Use the original on macOS. Use this port on Windows. Since v0.25.2 upstream maintains and
 validates only the macOS edition; Windows support is this port's responsibility.
-This port is based on upstream **v0.29.0** (commit `34e8d31214b9`, synced 2026-11-21) and
+This port is based on upstream **v0.31.0** (commit `6aab337f9b53`, synced 2026-11-30) and
 tracks upstream release by release.
 
 > **Note:** This is a Windows-compatibility port of
 > [ranshiju/Ran-ASKS](https://github.com/ranshiju/Ran-ASKS). It changes
 > portability only — never the method, data contracts, or behaviour.
-> **Based on upstream v0.29.0** (commit `34e8d31214b9`, synced 2026-11-21); see
+> **Based on upstream v0.31.0** (commit `6aab337f9b53`, synced 2026-11-30); see
 > [`DOWNSTREAM.md`](DOWNSTREAM.md) for the baseline record and the
 > per-release tracking policy. Cite the upstream paper and repository, not
 > this port. See [`FORK_NOTICE.md`](FORK_NOTICE.md) for what changed and the
