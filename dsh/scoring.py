@@ -31,11 +31,12 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import sys
 import time
 import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Callable
+from typing import Any, Callable
 
 REPO = Path(__file__).resolve().parent.parent
 
@@ -268,6 +269,18 @@ class Transcript:
     exchanges: list[Exchange] = field(default_factory=list)
     path: Path | None = None
     damaged: list[int] = field(default_factory=list)   # 读不出来的行号
+    # 可选：口试对话数据库（dsh.exam_store.ExamStore）。设了就在写 JSONL 的同时写一份进库。
+    # **库写失败只打警告** —— JSONL 才是原始记录，不能因为索引副本坏了让考试中断。
+    store: Any = field(default=None, repr=False, compare=False)
+
+    def _to_store(self, what: str, fn, *args) -> None:
+        if self.store is None:
+            return
+        try:
+            fn(*args)
+        except Exception as exc:                              # noqa: BLE001
+            print(f"  [对话数据库 {what} 没写进去，JSONL 照常] {type(exc).__name__}: {exc}",
+                  file=sys.stderr, flush=True)
 
     def open(self, path: str | Path) -> "Transcript":
         """绑定落盘文件并写入表头。之后每条 append 立刻落盘。"""
@@ -277,6 +290,8 @@ class Transcript:
             f.write(json.dumps({"type": "header", "session_id": self.session_id,
                                 "student": self.student, "scope": self.scope,
                                 "started_at": self.started_at}, ensure_ascii=False) + "\n")
+        if self.store is not None:
+            self._to_store("表头", self.store.start, self, self.path)
         return self
 
     def append(self, ex: Exchange) -> Exchange:
@@ -285,7 +300,14 @@ class Transcript:
             with self.path.open("a", encoding="utf-8", newline="\n") as f:
                 f.write(json.dumps({"type": "exchange", **ex.to_dict()},
                                    ensure_ascii=False) + "\n")
+        if self.store is not None:
+            self._to_store("问答", self.store.add, self.session_id, len(self.exchanges) - 1, ex)
         return ex
+
+    def finish(self, report: dict | None = None) -> None:
+        """考完出报告时调用：把结束时间和报告记进对话数据库（没配数据库就什么都不做）。"""
+        if self.store is not None:
+            self._to_store("报告", self.store.finish, self.session_id, report)
 
     @classmethod
     def load(cls, path: str | Path) -> "Transcript":
